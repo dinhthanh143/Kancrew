@@ -10,7 +10,6 @@ frontend/.vite/
 
 # Backend (Java / Maven)
 backend/target/
-backend/.mvn/
 *.class
 *.jar
 *.war

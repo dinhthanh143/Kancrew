@@ -29,7 +29,7 @@
     {
       "label": "Run Backend",
       "type": "shell",
-      "command": "mvn spring-boot:run",
+      "command": ".\\mvnw.cmd spring-boot:run",
       "options": {
         "cwd": "${workspaceFolder}/backend"
       },
