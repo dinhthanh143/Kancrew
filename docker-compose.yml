@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kancrew-postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: kancrew
+      POSTGRES_USER: kancrew
+      POSTGRES_PASSWORD: kancrew_dev_password
+    volumes:
+      - kancrew_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kancrew -d kancrew"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  kancrew_pgdata:

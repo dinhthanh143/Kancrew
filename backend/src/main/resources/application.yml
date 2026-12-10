@@ -1,0 +1,32 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: kancrew-backend
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:kancrew}
+    username: ${DB_USER:kancrew}
+    password: ${DB_PASSWORD:kancrew_dev_password}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+kancrew:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-change-me-to-a-long-256-bit-secret-key-for-kancrew}
+    access-expiration-ms: 900000
+    refresh-expiration-ms: 604800000
+  ai:
+    provider: ${AI_PROVIDER:gemini}
+    api-key: ${AI_API_KEY:}
+    model: ${AI_MODEL:gemini-2.5-flash}
+    timeout-seconds: 25
