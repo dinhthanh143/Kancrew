@@ -42,6 +42,8 @@ export function RegisterPage() {
                 id="reg-username"
                 type="text"
                 required
+                aria-invalid={username.length > 0 && !usernameValid}
+                aria-describedby={username.length > 0 && !usernameValid ? 'reg-username-error' : undefined}
                 value={username}
                 onChange={(e) => setUsername(e.target.value.toLowerCase())}
                 placeholder="dinhthanh"
@@ -49,7 +51,7 @@ export function RegisterPage() {
               />
             </div>
             {username.length > 0 && !usernameValid && (
-              <p className="text-[11px] text-[#B91C1C] mt-1">
+              <p id="reg-username-error" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
                 Chỉ dùng chữ thường a-z, số 0-9, dấu chấm, gạch dưới hoặc gạch ngang (3–30 ký tự).
               </p>
             )}

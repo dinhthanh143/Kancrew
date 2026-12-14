@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell,
@@ -31,6 +31,18 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
 
+  useEffect(() => {
+    if (!sidebarOpen && !notifOpen) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSidebarOpen(false)
+        setNotifOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [sidebarOpen, notifOpen])
+
   const unreadCount = notifications.filter((n) => !n.isRead).length
 
   const navItems = [
@@ -44,13 +56,21 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-wood-board">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[70] focus:px-3 focus:py-2 focus:rounded-lg focus:bg-[#D97706] focus:text-white focus:text-xs focus:font-semibold focus:shadow-lg"
+      >
+        Chuyển tới nội dung chính
+      </a>
       {/* Walnut Topbar */}
-      <header className="wood-topbar h-14 px-4 flex items-center justify-between gap-3 sticky top-0 z-30 shadow-md">
-        <div className="flex items-center gap-3">
+      <header className="wood-topbar h-14 px-3 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30 shadow-md">
+        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={() => setSidebarOpen((v) => !v)}
-            aria-label="Mở menu điều hướng"
+            aria-label={sidebarOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
+            aria-expanded={sidebarOpen}
+            aria-controls="app-sidebar"
             className="lg:hidden p-1.5 rounded-lg hover:bg-white/10 text-[#FDF8F0] cursor-pointer"
           >
             {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -113,9 +133,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setNotifOpen((v) => !v)}
               aria-label={`Thông báo (${unreadCount} chưa đọc)`}
+              aria-expanded={notifOpen}
+              aria-haspopup="true"
+              aria-controls="notification-popover"
               className="relative p-2 rounded-lg hover:bg-white/10 text-[#FDF8F0] cursor-pointer"
             >
-              <Bell className="w-5 h-5" />
+              <Bell className="w-5 h-5" aria-hidden="true" />
               {unreadCount > 0 && (
                 <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#D97706] text-white text-[10px] font-bold flex items-center justify-center">
                   {unreadCount}
@@ -124,7 +147,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl bg-[#FFFDF8] border border-[#CBB697] shadow-2xl text-[#2C1E16] z-50 overflow-hidden">
+              <div
+                id="notification-popover"
+                role="region"
+                aria-label="Danh sách thông báo"
+                className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 sm:w-96 rounded-xl bg-[#FFFDF8] border border-[#CBB697] shadow-2xl text-[#2C1E16] z-50 overflow-hidden"
+              >
                 <div className="px-4 py-2.5 bg-[#EFE6D5] border-b border-[#CBB697] flex items-center justify-between">
                   <span className="text-sm font-bold">Thông báo</span>
                   <button
@@ -188,10 +216,19 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       </header>
 
       <div className="flex-1 flex min-h-0 relative">
+        {sidebarOpen && (
+          <div
+            aria-hidden="true"
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden fixed inset-0 top-14 bg-[#2C1E16]/40 z-10"
+          />
+        )}
         {/* Sidebar */}
         <aside
+          id="app-sidebar"
+          aria-label="Thanh bên điều hướng"
           className={`wood-sidebar w-64 shrink-0 flex flex-col justify-between p-4 z-20 transition-transform lg:translate-x-0 ${
-            sidebarOpen ? 'fixed inset-y-14 left-0 translate-x-0 shadow-2xl' : 'hidden lg:flex'
+            sidebarOpen ? 'fixed inset-y-14 left-0 translate-x-0 shadow-2xl overflow-y-auto' : 'hidden lg:flex'
           }`}
         >
           <div className="space-y-6">
@@ -278,7 +315,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 min-w-0 overflow-x-hidden">{children}</main>
+        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 overflow-x-hidden focus:outline-none">
+          {children}
+        </main>
       </div>
     </div>
   )

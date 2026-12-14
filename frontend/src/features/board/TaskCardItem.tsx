@@ -55,6 +55,13 @@ export function TaskCardItem({
       {...attributes}
       {...listeners}
       onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onClick()
+        }
+      }}
+      aria-label={`Mở thẻ ${task.taskKey}: ${task.title}`}
       className={`relative rounded-lg overflow-hidden select-none cursor-pointer transition-all ${
         task.isBlocked
           ? 'bg-[#FEF2F2] border border-[#FCA5A5] shadow-sm'

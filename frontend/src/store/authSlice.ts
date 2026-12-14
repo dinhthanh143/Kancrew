@@ -16,7 +16,7 @@ interface AuthState {
   accessToken: string | null
 }
 
-// Default to @dinhthanh in draft mode so pages are immediately inspectable
+// Default to @dinhthanh in draft mode so pages remain inspectable until M1 auth is wired
 const defaultUser = MOCK_USERS[0]
 
 const initialState: AuthState = {
@@ -28,7 +28,8 @@ const initialState: AuthState = {
     avatarUrl: defaultUser.avatarUrl,
     systemRole: defaultUser.systemRole,
   },
-  accessToken: localStorage.getItem('kancrew_access_token') ?? 'draft-demo-jwt',
+  // Keep accessToken strictly in memory (refresh token lives in HttpOnly cookie)
+  accessToken: 'draft-demo-jwt',
 }
 
 const authSlice = createSlice({
@@ -38,7 +39,9 @@ const authSlice = createSlice({
     setCredentials(state, action: PayloadAction<{ user: AuthUser; accessToken: string }>) {
       state.user = action.payload.user
       state.accessToken = action.payload.accessToken
-      localStorage.setItem('kancrew_access_token', action.payload.accessToken)
+    },
+    updateAccessToken(state, action: PayloadAction<string>) {
+      state.accessToken = action.payload
     },
     switchDemoUser(state, action: PayloadAction<string>) {
       const found = MOCK_USERS.find((u) => u.username === action.payload)
@@ -57,10 +60,9 @@ const authSlice = createSlice({
     logout(state) {
       state.user = null
       state.accessToken = null
-      localStorage.removeItem('kancrew_access_token')
     },
   },
 })
 
-export const { setCredentials, switchDemoUser, logout } = authSlice.actions
+export const { setCredentials, updateAccessToken, switchDemoUser, logout } = authSlice.actions
 export default authSlice.reducer

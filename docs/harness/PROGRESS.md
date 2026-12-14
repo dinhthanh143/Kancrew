@@ -22,7 +22,7 @@
 - [x] **M0.1** Backend: `ApiResponse<T>`, `PageResponse<T>`, `GlobalExceptionHandler` (no stacktrace leak), `BaseEntity` + JPA Auditing — [Spec](../implemented/M0.1-api-response-exception-handler.md)
 - [x] **M0.2** Backend: Flyway `V4__auth_tokens_and_hardening.sql` (`refresh_tokens`, `password_reset_tokens`, `email_verification_tokens`, `oauth_accounts`, `webhook_delivery_logs`) — [Spec](../implemented/M0.2-flyway-v4-auth-hardening.md)
 - [x] **M0.3** Frontend: `ToastProvider`, `ErrorBoundary`, trang `404` / `403`, Skeleton loading & Empty states — [Spec](../implemented/M0.3-frontend-toast-error-skeleton-empty.md)
-- [ ] **M0.4** Frontend: Axios interceptor tự refresh token khi `401` (có request queue) + Responsive & A11y audit
+- [x] **M0.4** Frontend: Axios interceptor tự refresh token khi `401` (có request queue) + Responsive & A11y audit — [Spec](../implemented/M0.4-axios-refresh-queue-responsive-a11y.md)
 
 ---
 

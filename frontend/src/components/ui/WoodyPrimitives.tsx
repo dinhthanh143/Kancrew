@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useId, useRef } from 'react'
 import { X } from 'lucide-react'
 import type { GlobalRole, Priority, ProjectRole } from '../../types/kancrew'
 
@@ -118,32 +118,45 @@ export function WoodyModal({
   maxWidth?: string
   children: React.ReactNode
 }) {
+  const titleId = useId()
+  const panelRef = useRef<HTMLDivElement>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(null)
+
   useEffect(() => {
     if (!open) return
+    previousFocusRef.current = document.activeElement as HTMLElement | null
+    panelRef.current?.focus()
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
+    return () => {
+      window.removeEventListener('keydown', handleKey)
+      previousFocusRef.current?.focus?.()
+    }
   }, [open, onClose])
 
   if (!open) return null
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1E16]/55 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#2C1E16]/55 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
-      aria-label={title}
+      aria-labelledby={titleId}
       onClick={onClose}
     >
       <div
-        className={`w-full ${maxWidth} max-h-[90vh] flex flex-col rounded-xl bg-[#FFFDF8] border border-[#CBB697] shadow-2xl overflow-hidden`}
+        ref={panelRef}
+        tabIndex={-1}
+        className={`w-full ${maxWidth} max-h-[90vh] flex flex-col rounded-xl bg-[#FFFDF8] border border-[#CBB697] shadow-2xl overflow-hidden focus:outline-none`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 px-5 py-4 bg-[#EFE6D5] border-b border-[#CBB697]">
           <div>
-            <h2 className="text-lg font-bold text-[#2C1E16]">{title}</h2>
+            <h2 id={titleId} className="text-lg font-bold text-[#2C1E16]">
+              {title}
+            </h2>
             {subtitle && <p className="text-xs text-[#6B5848] mt-0.5">{subtitle}</p>}
           </div>
           <button
