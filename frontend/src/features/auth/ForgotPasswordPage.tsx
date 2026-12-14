@@ -1,72 +1,93 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, KanbanSquare, Mail } from 'lucide-react'
-import { WoodyButton } from '../../components/ui/WoodyPrimitives'
+import { CheckCircle2, Mail } from 'lucide-react'
+import { AuthSplitLayout } from './AuthSplitLayout'
+import { AuthSubmitButton } from './AuthFormControls'
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (email.trim()) setSent(true)
+    if (!email.trim()) return
+    setSubmitting(true)
+    window.setTimeout(() => {
+      setSubmitting(false)
+      setSent(true)
+    }, 250)
   }
 
   return (
-    <div className="min-h-screen bg-wood-board flex items-center justify-center p-4">
-      <div className="w-full max-w-md wood-panel rounded-2xl overflow-hidden">
-        <div className="wood-topbar px-6 py-5 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#D97706] flex items-center justify-center shadow">
-            <KanbanSquare className="w-6 h-6 text-white" aria-hidden="true" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-[#FDF8F0]">Khôi phục mật khẩu</h1>
-            <p className="text-xs text-[#DFD0B8]">Nhận liên kết đặt lại mật khẩu qua Email</p>
-          </div>
-        </div>
-
-        <div className="p-6">
-          {sent ? (
-            <div className="text-center space-y-4">
-              <CheckCircle2 className="w-12 h-12 text-[#3F6212] mx-auto" aria-hidden="true" />
-              <p className="text-sm text-[#2C1E16]">
-                Nếu email <strong>{email}</strong> tồn tại trên hệ thống, liên kết đặt lại mật khẩu đã được gửi.
+    <AuthSplitLayout
+      title="Khôi phục mật khẩu"
+      subtitle="Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu dùng một lần (hiệu lực 30 phút)"
+    >
+      {sent ? (
+        <div className="space-y-5 py-2">
+          <div className="p-4 rounded-xl bg-[#ECFCCB]/60 border border-[#84CC16]/50 flex items-start gap-3">
+            <CheckCircle2 className="w-5 h-5 text-[#3F6212] shrink-0 mt-0.5" aria-hidden={true} />
+            <div className="space-y-1 text-sm text-[#2C1E16]">
+              <p className="font-semibold">Kiểm tra hộp thư của bạn</p>
+              <p className="text-xs text-[#6B5848] leading-relaxed">
+                Nếu địa chỉ <strong className="text-[#2C1E16]">{email.trim().toLowerCase()}</strong> tồn
+                tại trên hệ thống, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu.
               </p>
-              <Link to="/login" className="inline-block text-sm font-semibold text-[#B45309] hover:underline">
-                Quay lại trang Đăng nhập
-              </Link>
             </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label htmlFor="forgot-email" className="block text-xs font-semibold text-[#2C1E16] mb-1.5">
-                  Email đã đăng ký
-                </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-[#9A8674] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
-                  <input
-                    id="forgot-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="thanh.dd@kancrew.vn"
-                    className="w-full pl-9 pr-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm text-[#2C1E16] focus:outline-none focus:border-[#D97706]"
-                  />
-                </div>
-              </div>
-              <WoodyButton type="submit" variant="primary" size="lg" className="w-full">
-                Gửi liên kết khôi phục
-              </WoodyButton>
-              <p className="text-center text-xs text-[#6B5848]">
-                <Link to="/login" className="font-semibold text-[#B45309] hover:underline">
-                  Quay lại đăng nhập
-                </Link>
-              </p>
-            </form>
-          )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+            <button
+              type="button"
+              onClick={() => setSent(false)}
+              className="text-[#6B5848] hover:text-[#2C1E16] underline cursor-pointer"
+            >
+              Thử lại với email khác
+            </button>
+            <Link to="/login" className="font-semibold text-[#B45309] hover:underline">
+              Quay lại trang Đăng nhập
+            </Link>
+          </div>
         </div>
-      </div>
-    </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label htmlFor="forgot-email" className="block text-xs font-semibold text-[#2C1E16] mb-1.5">
+              Email đã đăng ký
+            </label>
+            <div className="relative">
+              <Mail
+                className="w-4 h-4 text-[#9A8674] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden={true}
+              />
+              <input
+                id="forgot-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="thanh.dd@kancrew.vn"
+                className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm text-[#2C1E16] focus:outline-none focus:border-[#D97706]"
+              />
+            </div>
+          </div>
+
+          <AuthSubmitButton
+            loading={submitting}
+            idleLabel="Gửi liên kết khôi phục"
+            loadingLabel="Đang gửi yêu cầu..."
+          />
+
+          <p className="text-center text-xs text-[#6B5848] pt-1">
+            Nhớ lại mật khẩu rồi?{' '}
+            <Link to="/login" className="font-semibold text-[#B45309] hover:underline">
+              Quay lại đăng nhập
+            </Link>
+          </p>
+        </form>
+      )}
+    </AuthSplitLayout>
   )
 }

@@ -44,6 +44,7 @@ const authSlice = createSlice({
       state.accessToken = action.payload
     },
     switchDemoUser(state, action: PayloadAction<string>) {
+      if (!import.meta.env.DEV) return
       const found = MOCK_USERS.find((u) => u.username === action.payload)
       if (found) {
         state.user = {

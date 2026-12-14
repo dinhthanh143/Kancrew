@@ -6,6 +6,9 @@ import { AppLayout } from '../components/layout/AppLayout'
 import { LoginPage } from '../features/auth/LoginPage'
 import { RegisterPage } from '../features/auth/RegisterPage'
 import { ForgotPasswordPage } from '../features/auth/ForgotPasswordPage'
+import { ResetPasswordPage } from '../features/auth/ResetPasswordPage'
+import { GoogleCallbackPage } from '../features/auth/GoogleCallbackPage'
+import { ProfileSettingsPage } from '../features/auth/ProfileSettingsPage'
 import { InviteAcceptPage } from '../features/auth/InviteAcceptPage'
 import { WorkspaceDashboardPage } from '../features/workspace/WorkspaceDashboardPage'
 import { MyTasksPage } from '../features/workspace/MyTasksPage'
@@ -39,6 +42,8 @@ export function AppRouter() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/auth/google/callback" element={<GoogleCallbackPage />} />
       <Route path="/invite/:token" element={<InviteAcceptPage />} />
 
       {/* Workspace & Personal */}
@@ -71,6 +76,14 @@ export function AppRouter() {
         element={
           <AppShell>
             <ContactsPage />
+          </AppShell>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <AppShell>
+            <ProfileSettingsPage />
           </AppShell>
         }
       />

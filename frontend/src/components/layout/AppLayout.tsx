@@ -10,6 +10,7 @@ import {
   Menu,
   ShieldAlert,
   Sparkles,
+  UserCog,
   Users,
   X,
 } from 'lucide-react'
@@ -82,9 +83,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
             <div className="leading-tight">
               <span className="font-bold text-base tracking-tight text-[#FDF8F0]">Kancrew</span>
-              <span className="hidden sm:inline-block ml-2 text-[11px] px-1.5 py-0.5 rounded bg-[#5D4037] text-[#FEF3C7] border border-[#CBB697]/30">
-                Draft UI
-              </span>
+              {import.meta.env.DEV && (
+                <span className="hidden sm:inline-block ml-2 text-[11px] px-1.5 py-0.5 rounded bg-[#5D4037] text-[#FEF3C7] border border-[#CBB697]/30">
+                  Dev Mode
+                </span>
+              )}
             </div>
           </Link>
         </div>
@@ -98,34 +101,36 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </span>
           )}
 
-          {/* Demo Role Switcher */}
-          <label className="hidden sm:flex items-center gap-1.5 text-xs bg-[#2A1A17] border border-[#6B5848]/60 rounded-lg px-2 py-1">
-            <span className="text-[#DFD0B8]">Demo:</span>
-            <select
-              aria-label="Chuyển tài khoản demo"
-              value={user?.username ?? 'dinhthanh'}
-              onChange={(e) => {
-                dispatch(switchDemoUser(e.target.value))
-                if (e.target.value === 'admin') {
-                  navigate('/admin')
-                }
-              }}
-              className="bg-transparent text-[#FEF3C7] font-medium focus:outline-none cursor-pointer"
-            >
-              <option value="dinhthanh" className="text-[#2C1E16]">
-                @dinhthanh (Owner)
-              </option>
-              <option value="minhanh" className="text-[#2C1E16]">
-                @minhanh (Member)
-              </option>
-              <option value="vanquy" className="text-[#2C1E16]">
-                @vanquy (Viewer)
-              </option>
-              <option value="admin" className="text-[#2C1E16]">
-                @admin (System Admin)
-              </option>
-            </select>
-          </label>
+          {/* Demo Role Switcher — strictly development only */}
+          {import.meta.env.DEV && (
+            <label className="hidden sm:flex items-center gap-1.5 text-xs bg-[#2A1A17] border border-[#6B5848]/60 rounded-lg px-2 py-1">
+              <span className="text-[#DFD0B8]">Demo:</span>
+              <select
+                aria-label="Chuyển tài khoản demo"
+                value={user?.username ?? 'dinhthanh'}
+                onChange={(e) => {
+                  dispatch(switchDemoUser(e.target.value))
+                  if (e.target.value === 'admin') {
+                    navigate('/admin')
+                  }
+                }}
+                className="bg-transparent text-[#FEF3C7] font-medium focus:outline-none cursor-pointer"
+              >
+                <option value="dinhthanh" className="text-[#2C1E16]">
+                  @dinhthanh (Owner)
+                </option>
+                <option value="minhanh" className="text-[#2C1E16]">
+                  @minhanh (Member)
+                </option>
+                <option value="vanquy" className="text-[#2C1E16]">
+                  @vanquy (Viewer)
+                </option>
+                <option value="admin" className="text-[#2C1E16]">
+                  @admin (System Admin)
+                </option>
+              </select>
+            </label>
+          )}
 
           {/* Notification Bell */}
           <div className="relative">
@@ -193,11 +198,17 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           {/* Current User */}
           {user && (
             <div className="flex items-center gap-2 pl-2 border-l border-[#6B5848]/50">
-              <Avatar name={user.fullName} username={user.username} size="sm" />
-              <div className="hidden md:block leading-tight">
-                <p className="text-xs font-semibold text-[#FDF8F0]">{user.fullName}</p>
-                <p className="text-[11px] text-[#DFD0B8] font-mono-code">@{user.username}</p>
-              </div>
+              <Link
+                to="/profile"
+                aria-label="Mở cài đặt tài khoản và phiên đăng nhập"
+                className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-white/10 transition-colors"
+              >
+                <Avatar name={user.fullName} username={user.username} size="sm" />
+                <div className="hidden md:block leading-tight text-left">
+                  <p className="text-xs font-semibold text-[#FDF8F0]">{user.fullName}</p>
+                  <p className="text-[11px] text-[#DFD0B8] font-mono-code">@{user.username}</p>
+                </div>
+              </Link>
               <button
                 type="button"
                 title="Đăng xuất"
@@ -306,11 +317,25 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <RoleBadge role={user?.systemRole ?? 'STANDARD_USER'} />
             </div>
             <Link
-              to="/login"
-              className="block text-center text-xs text-[#6B5848] hover:text-[#2C1E16] underline"
+              to="/profile"
+              onClick={() => setSidebarOpen(false)}
+              className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
+                location.pathname === '/profile'
+                  ? 'bg-[#3E2723] text-[#FDF8F0]'
+                  : 'text-[#2C1E16] hover:bg-[#CBB697]/45'
+              }`}
             >
-              Xem trang Login / Auth
+              <UserCog className="w-3.5 h-3.5 shrink-0" aria-hidden={true} />
+              <span>Tài khoản &amp; Phiên</span>
             </Link>
+            {import.meta.env.DEV && (
+              <Link
+                to="/login"
+                className="block text-center text-xs text-[#6B5848] hover:text-[#2C1E16] underline"
+              >
+                Xem trang Login / Auth
+              </Link>
+            )}
           </div>
         </aside>
 

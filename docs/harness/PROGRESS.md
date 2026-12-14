@@ -27,7 +27,7 @@
 ---
 
 ## M1 — Auth, Session Management & Google OAuth2
-- [ ] **M1.1** Polish UI `/login`, `/register`, `/forgot-password`, `/reset-password`, Profile/Active Sessions; ẩn Demo Role Switcher ở production
+- [x] **M1.1** Polish UI `/login`, `/register`, `/forgot-password`, `/reset-password`, Profile/Active Sessions; ẩn Demo Role Switcher ở production — [Spec](../implemented/M1.1-auth-ui-polish-profile-sessions.md)
 - [ ] **M1.2** Validation FE + BE đồng bộ cho `username`, `email`, `password` (strength rules, reserved names, unique check)
 - [ ] **M1.3** Backend JWT Access Token (15m) + Refresh Token **lưu hash trong DB** + **Rotation** + **Token Family Reuse Detection** + HttpOnly Secure Cookie
 - [ ] **M1.4** Backend endpoints: `register`, `login`, `refresh`, `logout`, `logout-all`, `me`, `sessions`, `forgot-password`, `reset-password`, `verify-email`
