@@ -1,0 +1,285 @@
+import React, { useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import {
+  Bell,
+  CheckCheck,
+  CheckSquare,
+  FolderKanban,
+  KanbanSquare,
+  LogOut,
+  Menu,
+  ShieldAlert,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react'
+import { useDispatch, useSelector } from 'react-redux'
+import type { RootState } from '../../store'
+import { logout, switchDemoUser } from '../../store/authSlice'
+import { markAllNotificationsRead, markNotificationRead } from '../../store/kancrewSlice'
+import { Avatar, RoleBadge } from '../ui/WoodyPrimitives'
+
+export function AppLayout({ children }: { children: React.ReactNode }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const dispatch = useDispatch()
+  const user = useSelector((s: RootState) => s.auth.user)
+  const projects = useSelector((s: RootState) => s.kancrew.projects)
+  const notifications = useSelector((s: RootState) => s.kancrew.notifications)
+  const globalKillSwitch = useSelector((s: RootState) => s.kancrew.globalAiKillSwitch)
+
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length
+
+  const navItems = [
+    { to: '/workspace', label: 'Workspace', icon: FolderKanban },
+    { to: '/my-tasks', label: 'My Tasks', icon: CheckSquare },
+    { to: '/contacts', label: 'Danh bạ & Crew', icon: Users },
+  ]
+
+  const isActive = (path: string) =>
+    location.pathname === path || (path === '/workspace' && location.pathname === '/')
+
+  return (
+    <div className="min-h-screen flex flex-col bg-wood-board">
+      {/* Walnut Topbar */}
+      <header className="wood-topbar h-14 px-4 flex items-center justify-between gap-3 sticky top-0 z-30 shadow-md">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((v) => !v)}
+            aria-label="Mở menu điều hướng"
+            className="lg:hidden p-1.5 rounded-lg hover:bg-white/10 text-[#FDF8F0] cursor-pointer"
+          >
+            {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+
+          <Link to="/workspace" className="flex items-center gap-2.5 group">
+            <div className="w-8 h-8 rounded-lg bg-[#D97706] flex items-center justify-center shadow-inner">
+              <KanbanSquare className="w-5 h-5 text-white" aria-hidden="true" />
+            </div>
+            <div className="leading-tight">
+              <span className="font-bold text-base tracking-tight text-[#FDF8F0]">Kancrew</span>
+              <span className="hidden sm:inline-block ml-2 text-[11px] px-1.5 py-0.5 rounded bg-[#5D4037] text-[#FEF3C7] border border-[#CBB697]/30">
+                Draft UI
+              </span>
+            </div>
+          </Link>
+        </div>
+
+        {/* Right Controls: AI Status, Demo Switcher, Notifications, Profile */}
+        <div className="flex items-center gap-2.5">
+          {globalKillSwitch && (
+            <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#B91C1C] text-white text-xs font-medium">
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              AI Kill-Switch ON
+            </span>
+          )}
+
+          {/* Demo Role Switcher */}
+          <label className="hidden sm:flex items-center gap-1.5 text-xs bg-[#2A1A17] border border-[#6B5848]/60 rounded-lg px-2 py-1">
+            <span className="text-[#DFD0B8]">Demo:</span>
+            <select
+              aria-label="Chuyển tài khoản demo"
+              value={user?.username ?? 'dinhthanh'}
+              onChange={(e) => {
+                dispatch(switchDemoUser(e.target.value))
+                if (e.target.value === 'admin') {
+                  navigate('/admin')
+                }
+              }}
+              className="bg-transparent text-[#FEF3C7] font-medium focus:outline-none cursor-pointer"
+            >
+              <option value="dinhthanh" className="text-[#2C1E16]">
+                @dinhthanh (Owner)
+              </option>
+              <option value="minhanh" className="text-[#2C1E16]">
+                @minhanh (Member)
+              </option>
+              <option value="vanquy" className="text-[#2C1E16]">
+                @vanquy (Viewer)
+              </option>
+              <option value="admin" className="text-[#2C1E16]">
+                @admin (System Admin)
+              </option>
+            </select>
+          </label>
+
+          {/* Notification Bell */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setNotifOpen((v) => !v)}
+              aria-label={`Thông báo (${unreadCount} chưa đọc)`}
+              className="relative p-2 rounded-lg hover:bg-white/10 text-[#FDF8F0] cursor-pointer"
+            >
+              <Bell className="w-5 h-5" />
+              {unreadCount > 0 && (
+                <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#D97706] text-white text-[10px] font-bold flex items-center justify-center">
+                  {unreadCount}
+                </span>
+              )}
+            </button>
+
+            {notifOpen && (
+              <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl bg-[#FFFDF8] border border-[#CBB697] shadow-2xl text-[#2C1E16] z-50 overflow-hidden">
+                <div className="px-4 py-2.5 bg-[#EFE6D5] border-b border-[#CBB697] flex items-center justify-between">
+                  <span className="text-sm font-bold">Thông báo</span>
+                  <button
+                    type="button"
+                    onClick={() => dispatch(markAllNotificationsRead())}
+                    className="text-xs text-[#B45309] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    Đánh dấu đã đọc
+                  </button>
+                </div>
+                <div className="max-h-80 overflow-y-auto divide-y divide-[#E6DAC6]">
+                  {notifications.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => {
+                        dispatch(markNotificationRead(n.id))
+                        setNotifOpen(false)
+                        navigate(n.link)
+                      }}
+                      className={`w-full text-left px-4 py-3 hover:bg-[#FAF5EB] transition-colors cursor-pointer ${
+                        !n.isRead ? 'bg-[#FEF3C7]/45' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#2C1E16]">{n.title}</span>
+                        {!n.isRead && <span className="w-2 h-2 rounded-full bg-[#D97706] shrink-0" />}
+                      </div>
+                      <p className="text-xs text-[#6B5848] mt-1 line-clamp-2">{n.body}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Current User */}
+          {user && (
+            <div className="flex items-center gap-2 pl-2 border-l border-[#6B5848]/50">
+              <Avatar name={user.fullName} username={user.username} size="sm" />
+              <div className="hidden md:block leading-tight">
+                <p className="text-xs font-semibold text-[#FDF8F0]">{user.fullName}</p>
+                <p className="text-[11px] text-[#DFD0B8] font-mono-code">@{user.username}</p>
+              </div>
+              <button
+                type="button"
+                title="Đăng xuất"
+                aria-label="Đăng xuất"
+                onClick={() => {
+                  dispatch(logout())
+                  navigate('/login')
+                }}
+                className="p-1.5 rounded-lg hover:bg-white/10 text-[#DFD0B8] hover:text-white cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      <div className="flex-1 flex min-h-0 relative">
+        {/* Sidebar */}
+        <aside
+          className={`wood-sidebar w-64 shrink-0 flex flex-col justify-between p-4 z-20 transition-transform lg:translate-x-0 ${
+            sidebarOpen ? 'fixed inset-y-14 left-0 translate-x-0 shadow-2xl' : 'hidden lg:flex'
+          }`}
+        >
+          <div className="space-y-6">
+            <nav className="space-y-1" aria-label="Điều hướng chính">
+              {navItems.map((item) => {
+                const Icon = item.icon
+                const active = isActive(item.to)
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setSidebarOpen(false)}
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                      active
+                        ? 'bg-[#3E2723] text-[#FDF8F0] shadow-sm'
+                        : 'text-[#2C1E16] hover:bg-[#CBB697]/45'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </Link>
+                )
+              })}
+
+              {user?.systemRole === 'SYSTEM_ADMIN' && (
+                <Link
+                  to="/admin"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
+                    location.pathname.startsWith('/admin')
+                      ? 'bg-[#3E2723] text-[#FDF8F0] shadow-sm'
+                      : 'text-[#92400E] bg-[#FEF3C7]/70 hover:bg-[#FEF3C7]'
+                  }`}
+                >
+                  <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>System Admin</span>
+                </Link>
+              )}
+            </nav>
+
+            {/* Quick Boards */}
+            <div>
+              <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#6B5848] mb-2">
+                Bảng Kanban gần đây
+              </p>
+              <div className="space-y-1">
+                {projects.map((p) => {
+                  const boardPath = `/projects/${p.id}/board`
+                  const active = location.pathname.startsWith(`/projects/${p.id}`)
+                  return (
+                    <Link
+                      key={p.id}
+                      to={boardPath}
+                      onClick={() => setSidebarOpen(false)}
+                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs transition-colors ${
+                        active
+                          ? 'bg-[#FFFDF8] text-[#2C1E16] font-semibold border border-[#CBB697] shadow-xs'
+                          : 'text-[#2C1E16] hover:bg-[#CBB697]/40'
+                      }`}
+                    >
+                      <span className="truncate">{p.name}</span>
+                      <span className="font-mono-code text-[10px] px-1.5 py-0.5 rounded bg-[#EFE6D5] text-[#6B5848] border border-[#CBB697]">
+                        {p.keyPrefix}
+                      </span>
+                    </Link>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-[#CBB697] space-y-2">
+            <div className="flex items-center justify-between text-xs text-[#6B5848]">
+              <span>Vai trò hệ thống</span>
+              <RoleBadge role={user?.systemRole ?? 'STANDARD_USER'} />
+            </div>
+            <Link
+              to="/login"
+              className="block text-center text-xs text-[#6B5848] hover:text-[#2C1E16] underline"
+            >
+              Xem trang Login / Auth
+            </Link>
+          </div>
+        </aside>
+
+        {/* Main Content */}
+        <main className="flex-1 min-w-0 overflow-x-hidden">{children}</main>
+      </div>
+    </div>
+  )
+}

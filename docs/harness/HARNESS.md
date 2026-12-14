@@ -21,6 +21,7 @@
 | [ARCHITECTURE.md](./ARCHITECTURE.md) | Kiến trúc FE/BE, Dual-Scope RBAC, ERD & AI Pipeline | Khi thiết kế DB, API, Auth, Security, AI |
 | [FEATURES.md](./FEATURES.md) | Đặc tả tính năng & Flow theo từng Role (SRS + Mở rộng) | Khi implement nghiệp vụ & kiểm thử |
 | [PROGRESS.md](./PROGRESS.md) | Tiến độ xây dựng & danh sách Task theo từng giai đoạn | Trước & sau mỗi task để cập nhật trạng thái |
+| [PRODUCTION_SPEC.md](./PRODUCTION_SPEC.md) | Spec-Driven roadmap từ Draft lên Ready for Production (M0 → M9) | Khi chạy loop implement từng module |
 
 ---
 

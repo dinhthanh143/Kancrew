@@ -1,11 +1,13 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
-
-export type GlobalRole = 'SYSTEM_ADMIN' | 'STANDARD_USER'
+import type { GlobalRole } from '../types/kancrew'
+import { MOCK_USERS } from '../data/mockData'
 
 export interface AuthUser {
   id: string
+  username: string
   email: string
   fullName: string
+  avatarUrl?: string | null
   systemRole: GlobalRole
 }
 
@@ -14,9 +16,19 @@ interface AuthState {
   accessToken: string | null
 }
 
+// Default to @dinhthanh in draft mode so pages are immediately inspectable
+const defaultUser = MOCK_USERS[0]
+
 const initialState: AuthState = {
-  user: null,
-  accessToken: localStorage.getItem('kancrew_access_token'),
+  user: {
+    id: defaultUser.id,
+    username: defaultUser.username,
+    email: defaultUser.email,
+    fullName: defaultUser.fullName,
+    avatarUrl: defaultUser.avatarUrl,
+    systemRole: defaultUser.systemRole,
+  },
+  accessToken: localStorage.getItem('kancrew_access_token') ?? 'draft-demo-jwt',
 }
 
 const authSlice = createSlice({
@@ -28,6 +40,20 @@ const authSlice = createSlice({
       state.accessToken = action.payload.accessToken
       localStorage.setItem('kancrew_access_token', action.payload.accessToken)
     },
+    switchDemoUser(state, action: PayloadAction<string>) {
+      const found = MOCK_USERS.find((u) => u.username === action.payload)
+      if (found) {
+        state.user = {
+          id: found.id,
+          username: found.username,
+          email: found.email,
+          fullName: found.fullName,
+          avatarUrl: found.avatarUrl,
+          systemRole: found.systemRole,
+        }
+        state.accessToken = 'draft-demo-jwt'
+      }
+    },
     logout(state) {
       state.user = null
       state.accessToken = null
@@ -36,5 +62,5 @@ const authSlice = createSlice({
   },
 })
 
-export const { setCredentials, logout } = authSlice.actions
+export const { setCredentials, switchDemoUser, logout } = authSlice.actions
 export default authSlice.reducer

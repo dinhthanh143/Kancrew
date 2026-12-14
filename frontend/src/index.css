@@ -1,7 +1,126 @@
 @import "tailwindcss";
 
+:root {
+  --wood-canvas: #EFE6D5;
+  --wood-frame: #DFD0B8;
+  --wood-border: #CBB697;
+  --wood-header: #3E2723;
+  --card-paper: #FFFDF8;
+  --card-border: #E6DAC6;
+  --card-hover: #FAF5EB;
+
+  --ink-primary: #2C1E16;
+  --ink-secondary: #6B5848;
+  --ink-muted: #9A8674;
+  --ink-on-wood: #FDF8F0;
+
+  --accent-amber: #D97706;
+  --accent-amber-hover: #B45309;
+  --accent-gold-soft: #FEF3C7;
+  --status-done: #3F6212;
+  --status-wip-warn: #D97706;
+  --status-danger: #B91C1C;
+  --status-danger-bg: #FEF2F2;
+}
+
 body {
   font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--wood-canvas);
+  color: var(--ink-primary);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono-code {
+  font-family: 'JetBrains Mono', 'Consolas', monospace;
+}
+
+/* Warm Oak Wood Board Canvas */
+.bg-wood-board {
+  background-color: #EFE6D5;
+  background-image:
+    repeating-linear-gradient(
+      92deg,
+      rgba(139, 94, 52, 0.032) 0px,
+      rgba(139, 94, 52, 0.032) 2px,
+      transparent 2px,
+      transparent 16px
+    ),
+    radial-gradient(circle at 20% 20%, rgba(255, 253, 248, 0.38), transparent 62%);
+}
+
+/* Walnut Topbar */
+.wood-topbar {
+  background-color: #3E2723;
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(255, 248, 240, 0.02) 0px,
+    rgba(255, 248, 240, 0.02) 3px,
+    transparent 3px,
+    transparent 20px
+  );
+  border-bottom: 1px solid #2A1A17;
+  color: #FDF8F0;
+}
+
+/* Light Oak Sidebar */
+.wood-sidebar {
+  background-color: #DFD0B8;
+  background-image: repeating-linear-gradient(
+    180deg,
+    rgba(139, 94, 52, 0.03) 0px,
+    rgba(139, 94, 52, 0.03) 2px,
+    transparent 2px,
+    transparent 18px
+  );
+  border-right: 1px solid #CBB697;
+}
+
+/* Kanban Column */
+.wood-column {
+  background-color: rgba(223, 208, 184, 0.76);
+  border: 1px solid #CBB697;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 2px 6px rgba(44, 30, 22, 0.08);
+}
+
+/* Clean Warm Paper Task Card (NO wood grain on text surface) */
+.wood-card {
+  background-color: #FFFDF8;
+  border: 1px solid #E6DAC6;
+  box-shadow:
+    0 2px 4px rgba(44, 30, 22, 0.08),
+    0 1px 1px rgba(44, 30, 22, 0.05);
+  transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.wood-card:hover {
+  background-color: #FAF5EB;
+  box-shadow:
+    0 4px 10px rgba(44, 30, 22, 0.12),
+    0 1px 2px rgba(44, 30, 22, 0.06);
+}
+
+.wood-panel {
+  background-color: #FFFDF8;
+  border: 1px solid #E6DAC6;
+  box-shadow: 0 2px 8px rgba(44, 30, 22, 0.07);
+}
+
+/* Subtle horizontal scrollbar for Kanban board */
+.wood-scroll::-webkit-scrollbar {
+  height: 10px;
+  width: 8px;
+}
+.wood-scroll::-webkit-scrollbar-track {
+  background: rgba(203, 182, 151, 0.3);
+  border-radius: 999px;
+}
+.wood-scroll::-webkit-scrollbar-thumb {
+  background: #B89F7D;
+  border-radius: 999px;
+}
+.wood-scroll::-webkit-scrollbar-thumb:hover {
+  background: #9A8060;
 }
