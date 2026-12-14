@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { AlertOctagon, ArrowUpRight, CalendarClock, CheckCircle2, Filter } from 'lucide-react'
 import { useSelector } from 'react-redux'
 import type { RootState } from '../../store'
-import { PriorityBadge } from '../../components/ui/WoodyPrimitives'
+import { PriorityBadge, WoodyButton } from '../../components/ui/WoodyPrimitives'
+import { EmptyState } from '../../components/ui/LoadingAndEmpty'
 
 export function MyTasksPage() {
   const user = useSelector((s: RootState) => s.auth.user)
@@ -71,13 +72,19 @@ export function MyTasksPage() {
 
       <div className="wood-panel rounded-xl overflow-hidden">
         {myTasks.length === 0 ? (
-          <div className="p-10 text-center space-y-2">
-            <CheckCircle2 className="w-10 h-10 text-[#3F6212] mx-auto" aria-hidden="true" />
-            <p className="text-sm font-semibold text-[#2C1E16]">Không có task nào khớp bộ lọc hiện tại</p>
-            <p className="text-xs text-[#6B5848]">
-              Thử chuyển tài khoản Demo ở Topbar hoặc đổi bộ lọc để xem thêm công việc.
-            </p>
-          </div>
+          <EmptyState
+            icon={CheckCircle2}
+            tone="success"
+            title="Không có task nào khớp bộ lọc hiện tại"
+            description="Thử đặt lại bộ lọc hoặc chuyển tài khoản Demo ở Topbar để xem các công việc khác."
+            action={
+              filterMode !== 'ALL' ? (
+                <WoodyButton variant="secondary" size="sm" onClick={() => setFilterMode('ALL')}>
+                  Xem tất cả công việc
+                </WoodyButton>
+              ) : undefined
+            }
+          />
         ) : (
           <div className="divide-y divide-[#E6DAC6]">
             {myTasks.map((task) => {

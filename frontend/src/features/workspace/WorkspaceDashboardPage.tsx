@@ -13,10 +13,13 @@ import { useDispatch, useSelector } from 'react-redux'
 import type { RootState } from '../../store'
 import { acceptInvitation, addProject } from '../../store/kancrewSlice'
 import { RoleBadge, WoodyButton, WoodyModal } from '../../components/ui/WoodyPrimitives'
+import { EmptyState } from '../../components/ui/LoadingAndEmpty'
+import { useToast } from '../../components/ui/toastContext'
 
 export function WorkspaceDashboardPage() {
   const navigate = useNavigate()
   const dispatch = useDispatch()
+  const toast = useToast()
   const user = useSelector((s: RootState) => s.auth.user)
   const projects = useSelector((s: RootState) => s.kancrew.projects)
   const invitations = useSelector((s: RootState) => s.kancrew.invitations)
@@ -39,6 +42,7 @@ export function WorkspaceDashboardPage() {
         ownerId: user?.id ?? '11111111-1111-1111-1111-111111111102',
       }),
     )
+    toast.success('Đã tạo project mới', `${name.trim()} (${keyPrefix.trim() || 'KC'}) đã sẵn sàng trên bảng gỗ.`)
     setName('')
     setDescription('')
     setCreateOpen(false)
@@ -91,6 +95,7 @@ export function WorkspaceDashboardPage() {
               variant="primary"
               onClick={() => {
                 dispatch(acceptInvitation(pendingInvites[0].token))
+                toast.success('Đã tham gia project', `Chào mừng bạn đến với ${pendingInvites[0].projectName}.`)
                 navigate(`/projects/${pendingInvites[0].projectId}/board`)
               }}
             >
@@ -107,7 +112,20 @@ export function WorkspaceDashboardPage() {
       )}
 
       {/* Projects Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      {projects.length === 0 ? (
+        <EmptyState
+          icon={FolderPlus}
+          title="Chưa có Project Kanban nào"
+          description="Tạo bảng Kanban gỗ đầu tiên cho nhóm của bạn hoặc nhập nhanh dữ liệu từ Trello JSON / CSV."
+          action={
+            <WoodyButton variant="primary" onClick={() => setCreateOpen(true)}>
+              <FolderPlus className="w-4 h-4" aria-hidden={true} />
+              Tạo Project đầu tiên
+            </WoodyButton>
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {projects.map((project) => (
           <div
             key={project.id}
@@ -175,7 +193,8 @@ export function WorkspaceDashboardPage() {
             </div>
           </div>
         ))}
-      </div>
+        </div>
+      )}
 
       {/* Create Project Modal */}
       <WoodyModal

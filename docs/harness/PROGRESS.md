@@ -21,7 +21,7 @@
 ## M0 — Foundation & Shared UX
 - [x] **M0.1** Backend: `ApiResponse<T>`, `PageResponse<T>`, `GlobalExceptionHandler` (no stacktrace leak), `BaseEntity` + JPA Auditing — [Spec](../implemented/M0.1-api-response-exception-handler.md)
 - [x] **M0.2** Backend: Flyway `V4__auth_tokens_and_hardening.sql` (`refresh_tokens`, `password_reset_tokens`, `email_verification_tokens`, `oauth_accounts`, `webhook_delivery_logs`) — [Spec](../implemented/M0.2-flyway-v4-auth-hardening.md)
-- [ ] **M0.3** Frontend: `ToastProvider`, `ErrorBoundary`, trang `404` / `403`, Skeleton loading & Empty states
+- [x] **M0.3** Frontend: `ToastProvider`, `ErrorBoundary`, trang `404` / `403`, Skeleton loading & Empty states — [Spec](../implemented/M0.3-frontend-toast-error-skeleton-empty.md)
 - [ ] **M0.4** Frontend: Axios interceptor tự refresh token khi `401` (có request queue) + Responsive & A11y audit
 
 ---
@@ -64,6 +64,7 @@
 - [ ] **M5.1** `LlmClientService`: Structured JSON Schema, timeout 25s, retry 2x, Graceful Fallback, Prompt Injection delimiter, `ai_usage_logs`, Rate Limit, Kill-Switch check
 - [ ] **M5.2** AI 1 — Story Breakdown Backend + nối `AiBreakdownModal` (HITL Preview → bulk-insert)
 - [ ] **M5.3** AI 2 — Hybrid Weekly Report (SQL deterministic + LLM summary), Cron đầu tuần, On-demand Cooldown 15m, nối `WeeklyReportModal`
+- [ ] **M5.4** AI 3 — Board Copilot (Chat Drawer trên `KanbanBoardPage` + BE `/ai/copilot/propose` & `/confirm` với whitelist `CREATE_TASK`, `MOVE_TASK`, `ASSIGN_TASK`, `FLAG_BLOCKED`, `QUERY_SUMMARY` + HITL Action Preview & RBAC check)
 
 ---
 

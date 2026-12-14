@@ -5,9 +5,12 @@ import type { RootState } from '../../store'
 import { addContact, removeContact } from '../../store/kancrewSlice'
 import type { ProjectRole } from '../../types/kancrew'
 import { Avatar, RoleBadge, WoodyButton, WoodyModal } from '../../components/ui/WoodyPrimitives'
+import { EmptyState } from '../../components/ui/LoadingAndEmpty'
+import { useToast } from '../../components/ui/toastContext'
 
 export function ContactsPage() {
   const dispatch = useDispatch()
+  const toast = useToast()
   const user = useSelector((s: RootState) => s.auth.user)
   const contacts = useSelector((s: RootState) => s.kancrew.contacts)
   const members = useSelector((s: RootState) => s.kancrew.members)
@@ -45,6 +48,7 @@ export function ContactsPage() {
     setUsername('')
     setEmail('')
     setAddOpen(false)
+    toast.success('Đã thêm liên hệ', `${aliasName.trim()} đã được lưu vào danh bạ của bạn.`)
   }
 
   return (
@@ -63,7 +67,20 @@ export function ContactsPage() {
       </div>
 
       {/* Crew Presets */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {crewGroups.length === 0 ? (
+        <EmptyState
+          icon={Users}
+          title="Danh bạ cá nhân đang trống"
+          description="Lưu lại @username và email của đồng đội vào từng Crew Preset để mời cả nhóm vào Project chỉ với 1 click."
+          action={
+            <WoodyButton variant="primary" onClick={() => setAddOpen(true)}>
+              <UserPlus className="w-4 h-4" aria-hidden={true} />
+              Thêm liên hệ đầu tiên
+            </WoodyButton>
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {crewGroups.map(([group, list]) => (
           <div key={group} className="wood-panel rounded-xl p-5 space-y-3">
             <div className="flex items-center justify-between">
@@ -107,7 +124,8 @@ export function ContactsPage() {
             </div>
           </div>
         ))}
-      </div>
+        </div>
+      )}
 
       {/* Recent Collaborators */}
       <div className="wood-panel rounded-xl p-5 space-y-3">

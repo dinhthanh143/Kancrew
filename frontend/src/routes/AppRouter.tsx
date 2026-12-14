@@ -1,5 +1,5 @@
 import React from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Route, Routes } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import type { RootState } from '../store'
 import { AppLayout } from '../components/layout/AppLayout'
@@ -13,6 +13,8 @@ import { ContactsPage } from '../features/workspace/ContactsPage'
 import { KanbanBoardPage } from '../features/board/KanbanBoardPage'
 import { ProjectSettingsPage } from '../features/board/ProjectSettingsPage'
 import { AdminDashboardPage } from '../features/admin/AdminDashboardPage'
+import { NotFoundPage } from '../features/errors/NotFoundPage'
+import { ForbiddenPage } from '../features/errors/ForbiddenPage'
 
 function AppShell({ children }: { children: React.ReactNode }) {
   return <AppLayout>{children}</AppLayout>
@@ -21,7 +23,11 @@ function AppShell({ children }: { children: React.ReactNode }) {
 function AdminGuard({ children }: { children: React.ReactNode }) {
   const user = useSelector((s: RootState) => s.auth.user)
   if (user?.systemRole !== 'SYSTEM_ADMIN') {
-    return <Navigate to="/workspace" replace />
+    return (
+      <AppLayout>
+        <ForbiddenPage />
+      </AppLayout>
+    )
   }
   return <AppLayout>{children}</AppLayout>
 }
@@ -97,7 +103,8 @@ export function AppRouter() {
         }
       />
 
-      <Route path="*" element={<Navigate to="/workspace" replace />} />
+      <Route path="/403" element={<ForbiddenPage />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )
 }
