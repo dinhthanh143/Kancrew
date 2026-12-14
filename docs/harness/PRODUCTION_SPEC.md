@@ -15,7 +15,7 @@
 | **M2** | RBAC, Workspace, Contacts & Invite | `ProjectAccessGuard`, `LastOwnerGuard`, Project/Member CRUD, Crew Presets | P0 |
 | **M3** | Kanban Board & Collaboration | Drag/Drop API + Optimistic UI, WIP, Blocked, Subtasks, `@mention`, My Tasks | P0 |
 | **M4** | Flow Metrics & Import Wizard | Throughput/Cycle Time SQL, Trello JSON + CSV/XLSX parser thật, Bulk-insert | P1 |
-| **M5** | AI & Agentic (LLM + JSON) | `LlmClientService`, Schema validation/Retry/Fallback, AI 1 HITL, AI 2 Hybrid + Cron | P1 |
+| **M5** | AI & Agentic (LLM + JSON) | `LlmClientService`, Schema validation/Retry/Fallback, AI 1 HITL, AI 2 Hybrid + Cron, AI 3 Board Copilot (Chat + Tool-Calling HITL) | P1 |
 | **M6** | Multi-Channel Notifications | In-App, Email SMTP templates, Zalo/n8n Webhook + SSRF Guard + Test Webhook | P1 |
 | **M7** | System Admin & Audit | KPIs, AI Cost/Quota/Kill-Switch, User Mgmt, Metadata Oversight, Audit Log | P1 |
 | **M8** | QA, Security & E2E Testing | Integration tests, IDOR/Concurrency tests, AI fallback test, Playwright 5 roles | P0 |
@@ -154,10 +154,16 @@
     - Check **Global Kill-Switch**, **Project AI toggle**, **Monthly Quota**, và **Per-user Rate Limit**.
   - **AI 1 — Story Breakdown (HITL):** API sinh mảng JSON đề xuất → FE Preview chỉnh sửa → API bulk-insert xác thực lại quyền & `column_id` thuộc đúng `project_id`.
   - **AI 2 — Hybrid Weekly Report:** SQL tính 100% số liệu deterministic (`completed`, `onTimeRate`, `overdue`, `blocked`, `cycleTime`); LLM chỉ phân tích nhận xét; lưu snapshot `ai_weekly_reports`; `@Scheduled` Cron đầu tuần + On-demand có **Cooldown 15 phút**.
+  - **AI 3 — Board Copilot (Chat + Safe Tool-Calling HITL):**
+    - Endpoint đề xuất: `POST /api/v1/projects/{projectId}/ai/copilot/propose` (trả JSON Action Proposal, **không** ghi DB) & `POST /api/v1/projects/{projectId}/ai/copilot/confirm` (thực thi action sau khi user duyệt).
+    - Whitelist actions v1 (giới hạn an toàn): `CREATE_TASK`, `MOVE_TASK`, `ASSIGN_TASK`, `FLAG_BLOCKED` (bắt buộc `blocked_reason`), `QUERY_SUMMARY` (trả lời đọc-only từ dữ liệu project hiện tại). **Cấm** xóa project, đổi quyền thành viên hoặc sửa config hệ thống.
+    - Ngữ cảnh gửi LLM chỉ gồm metadata tối thiểu của đúng `project_id` đó (tên cột, `@username` thành viên, mã task rút gọn); kiểm tra lại toàn bộ quyền `ProjectAccessGuard` & validation nghiệp vụ ở bước `/confirm`; ghi `activity_logs` (`actor_type = 'AI'`) và `ai_usage_logs`.
 - **Frontend Specs:**
   - Nối `AiBreakdownModal` & `WeeklyReportModal` với API thật, hiển thị trạng thái fallback lịch sự khi AI tạm ngưng, hiển thị lịch sử các báo cáo tuần đã lưu.
+  - Xây dựng **AI Copilot Drawer/Panel** bên phải `KanbanBoardPage`: ô nhập lệnh tự nhiên (vd: *"Tạo card URGENT cho @hoangnam..."*), hiển thị **thẻ Action Preview (HITL)** cho phép chỉnh sửa nhanh tiêu đề/priority/assignee/cột rồi bấm **Xác nhận** hoặc **Hủy** (ẩn/khóa thao tác ghi với `VIEWER`, vẫn cho phép `QUERY_SUMMARY` nếu được bật).
 - **Acceptance Criteria:**
-  - Giả lập LLM trả JSON rác → BE retry 2 lần rồi fallback (AI 1 cho tạo tay; AI 2 vẫn hiển thị đủ số liệu SQL).
+  - Giả lập LLM trả JSON rác → BE retry 2 lần rồi fallback (AI 1 cho tạo tay; AI 2 vẫn hiển thị đủ số liệu SQL; AI 3 báo không hiểu lệnh và giữ nguyên board).
+  - AI 3 không bao giờ tự ý ghi DB khi chưa qua `/confirm`; user `VIEWER` gọi `/confirm` → `403 Forbidden`.
   - Bật Global Kill-Switch → mọi lời gọi AI bị chặn ngay tức thì (`503 AI_DISABLED`).
 
 ---

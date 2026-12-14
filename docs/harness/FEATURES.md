@@ -73,9 +73,10 @@
   - Owner cấu hình `webhook_url` cho project + chọn sự kiện kích hoạt (`TASK_OVERDUE`, `TASK_BLOCKED`, `WEEKLY_REPORT_READY`).
   - Có nút **"Test Webhook"** gửi thử payload JSON chuẩn ngay trên UI.
 
-### Module E: 2 Tính năng AI & Agentic (LLM + JSON)
+### Module E: 3 Tính năng AI & Agentic (LLM + JSON)
 1. **AI 1 — Chia User Story thành Task:** Input User Story + ngữ cảnh → LLM trả JSON mảng tasks → **HITL Preview Modal** (tick chọn, sửa inline, chọn cột, gán `@username`) → Confirm bulk-insert.
 2. **AI 2 — Tóm tắt tiến độ tuần & Cảnh báo task trễ:** SQL tính chính xác số liệu & lọc `late_tasks` / `at_risk_tasks` → LLM phân tích JSON (`executive_summary`, `bottlenecks`, `late_alerts`, `next_week_focus`) → Lưu snapshot `ai_weekly_reports` (Cron đầu tuần + On-demand) → Gửi tóm tắt qua Email/Zalo Webhook nếu bật.
+3. **AI 3 — Board Copilot (Chat + Safe Tool-Calling HITL):** Khung chat drawer trên bảng Kanban nhận lệnh tự nhiên → LLM trả JSON Action Proposal (whitelist: `CREATE_TASK`, `MOVE_TASK`, `ASSIGN_TASK`, `FLAG_BLOCKED`, `QUERY_SUMMARY`) → Hiện thẻ xác nhận HITL cho chỉnh sửa nhanh → User bấm Xác nhận mới thực thi qua Service layer có kiểm tra RBAC (`ProjectAccessGuard`).
 
 ### Module F: System Admin Console
 - System Overview Stats, AI Usage/Cost/Quota & Kill-switch, User Management, Project Metadata Oversight & Security Audit Log.
