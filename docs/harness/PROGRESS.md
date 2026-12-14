@@ -1,47 +1,95 @@
 # Kancrew — Build Progress & Task Tracker
 
 > **Lộ trình tổng thể:** `09/12/2026 – 15/01/2027` (6 Tuần)  
+> **Spec chi tiết Production:** Xem [PRODUCTION_SPEC.md](./PRODUCTION_SPEC.md)  
 > **Quy ước trạng thái:** `[ ]` Chưa làm | `[/]` Đang làm | `[x]` Hoàn thành
 
 ---
 
-## Phase 0: Khởi tạo Môi trường & Tài liệu (Hoàn tất)
+## Hoàn tất hiện tại (Draft UI + Data Structure)
 - [x] **P0.1** Chốt đặc tả SRS (`Kancrew_SRS.docx`) & kế hoạch 6 tuần (`Kancrew_Quan_ly_du_an.xlsx`)
-- [x] **P0.2** Khởi tạo Frontend (`frontend/`: Vite + React + TypeScript + Tailwind v4 + Redux Toolkit + Router + `@dnd-kit` + Axios) & verify `npm run build`
-- [x] **P0.3** Khởi tạo Backend (`backend/`: Java 21 + Spring Boot 3.4.1 + Maven + Security/JWT + JPA + Flyway + PostgreSQL) & verify `mvn compile`
+- [x] **P0.2** Khởi tạo Frontend (`frontend/`: Vite + React + TypeScript + Tailwind v4 + Redux Toolkit + Router + `@dnd-kit` + Axios)
+- [x] **P0.3** Khởi tạo Backend (`backend/`: Java 21 + Spring Boot 3.4.1 + Maven + Security/JWT + JPA + Flyway + PostgreSQL)
 - [x] **P0.4** Thiết lập `docker-compose.yml` (PostgreSQL 16) và `.gitignore`
-- [x] **P0.5** Xây dựng bộ Harness `docs/harness/` (`HARNESS.md`, `STYLE.md`, `ARCHITECTURE.md`, `FEATURES.md`, `PROGRESS.md`)
+- [x] **P0.5** Xây dựng bộ Harness `docs/harness/` (`HARNESS.md`, `STYLE.md`, `ARCHITECTURE.md`, `FEATURES.md`, `PROGRESS.md`, `PRODUCTION_SPEC.md`)
+- [x] **P1.1** Flyway `V2__core_schema.sql` (17 bảng cốt lõi) & `V3__seed_sample_data.sql` (dữ liệu mẫu)
+- [x] **DRAFT.1** TypeScript data structures (`types/kancrew.ts`), `mockData.ts`, Redux `kancrewSlice`
+- [x] **DRAFT.2** Giao diện Draft Woody Theme cho tất cả các trang (Auth, Workspace, My Tasks, Contacts, Kanban Board + `@dnd-kit`, AI 1/2 modals, Flow Metrics, Import Wizard, Settings, System Admin) — `npm run build` & `npm run lint` pass
 
 ---
 
-## Phase 1: Nền tảng DB, Auth (`@username`) & Dual-Scope RBAC (Tuần 1–2)
-- [ ] **P1.1** Viết Flyway migration `V2__core_schema.sql` cho toàn bộ các bảng cốt lõi (`users` có `username`, `projects`, `project_members`, `project_invitations`, `user_contacts`, `project_webhooks`, `columns`, `user_stories`, `tasks`, `subtasks`, `comments`, `ai_weekly_reports`, `ai_usage_logs`, `notifications`, `activity_logs`, `security_audit_logs`)
-- [ ] **P1.2** Xây dựng Backend Auth API (`/api/v1/auth/register`, `/login`, `/refresh`, `/me`) với JWT + BCrypt + validate `username`
-- [ ] **P1.3** Xây dựng `ProjectAccessGuard` (kiểm tra `OWNER / MEMBER / VIEWER`) & `LastOwnerGuard` (`SELECT ... FOR UPDATE`)
-- [ ] **P1.4** Xây dựng CRUD Project, Quản lý Thành viên & Luồng Invite (`@username` + `email` + Accept Token)
-- [ ] **P1.5** Xây dựng **Danh bạ cá nhân & Crew Presets** (`user_contacts`, Recent Collaborators, mời nhanh cả nhóm)
-- [ ] **P1.6** Xây dựng Frontend **Woody Theme** (`STYLE.md` + wood texture) + trang Login/Register + InviteAcceptPage + Workspace Dashboard + ContactsPage
+## M0 — Foundation & Shared UX
+- [x] **M0.1** Backend: `ApiResponse<T>`, `PageResponse<T>`, `GlobalExceptionHandler` (no stacktrace leak), `BaseEntity` + JPA Auditing — [Spec](../implemented/M0.1-api-response-exception-handler.md)
+- [x] **M0.2** Backend: Flyway `V4__auth_tokens_and_hardening.sql` (`refresh_tokens`, `password_reset_tokens`, `email_verification_tokens`, `oauth_accounts`, `webhook_delivery_logs`) — [Spec](../implemented/M0.2-flyway-v4-auth-hardening.md)
+- [ ] **M0.3** Frontend: `ToastProvider`, `ErrorBoundary`, trang `404` / `403`, Skeleton loading & Empty states
+- [ ] **M0.4** Frontend: Axios interceptor tự refresh token khi `401` (có request queue) + Responsive & A11y audit
 
 ---
 
-## Phase 2: Bảng Kanban Woody Chuẩn Flow & Import Board (Tuần 3)
-- [ ] **P2.1** Backend API Cột Kanban (CRUD cột, reorder, WIP Limit, `is_done_column`)
-- [ ] **P2.2** Backend API Task/Card (CRUD, kéo thả cập nhật `column_id`/`position`/`moved_to_column_at`, cờ `Blocked` + lý do, Subtasks, Comments `@mention`, Activity Log)
-- [ ] **P2.3** Backend API **My Tasks** & **Flow Metrics** (Throughput, Cycle Time)
-- [ ] **P2.4** Frontend **Kanban Board** với `@dnd-kit` (Optimistic UI, cảnh báo WIP Limit, badge Card Aging & Blocked, Card Detail Modal, thanh Search & Filter)
-- [ ] **P2.5** Xây dựng **Import Kanban Board Wizard** (Trello JSON + CSV/XLSX parser, màn hình Mapping & Preview HITL, bulk-insert API)
+## M1 — Auth, Session Management & Google OAuth2
+- [ ] **M1.1** Polish UI `/login`, `/register`, `/forgot-password`, `/reset-password`, Profile/Active Sessions; ẩn Demo Role Switcher ở production
+- [ ] **M1.2** Validation FE + BE đồng bộ cho `username`, `email`, `password` (strength rules, reserved names, unique check)
+- [ ] **M1.3** Backend JWT Access Token (15m) + Refresh Token **lưu hash trong DB** + **Rotation** + **Token Family Reuse Detection** + HttpOnly Secure Cookie
+- [ ] **M1.4** Backend endpoints: `register`, `login`, `refresh`, `logout`, `logout-all`, `me`, `sessions`, `forgot-password`, `reset-password`, `verify-email`
+- [ ] **M1.5** Google OAuth2 đăng ký / đăng nhập (Backend verify token, bảng `oauth_accounts`, onboarding chọn `@username`)
+- [ ] **M1.6** Rate Limiting chống brute-force trên `/auth/**` & ghi `security_audit_logs`
 
 ---
 
-## Phase 3: AI & Agentic (LLM + JSON) & Thông báo Email/Zalo (Tuần 4–5)
-- [ ] **P3.1** Xây dựng `LlmClientService` (RestClient gọi Gemini/OpenAI với Structured JSON Schema, Timeout 25s, Retry 2 lần, ghi `ai_usage_logs`, Rate Limit)
-- [ ] **P3.2** Xây dựng **AI 1: Chia User Story thành Task** (Backend + Frontend **HITL Preview Modal** cho phép tick chọn, sửa inline, gán `@username` rồi mới lưu)
-- [ ] **P3.3** Xây dựng **AI 2: Tóm tắt tiến độ tuần & Cảnh báo task trễ** (Hybrid Deterministic SQL + LLM Reasoning, lưu `ai_weekly_reports`, Cron đầu tuần + On-demand có Cooldown + Graceful Fallback)
-- [ ] **P3.4** Xây dựng hệ thống Thông báo đa kênh: In-App Notification Center + **Email (SMTP)** + **Outgoing Webhook JSON** (Zalo Bot/OA/n8n + nút Test Webhook)
+## M2 — Dual-Scope RBAC, Workspace, Contacts & Invitations
+- [ ] **M2.1** `ProjectAccessGuard` kiểm tra `project_members` trên mọi `/api/v1/projects/{projectId}/**` (chống IDOR)
+- [ ] **M2.2** `LastOwnerGuard` với `SELECT ... FOR UPDATE` trong `@Transactional`
+- [ ] **M2.3** Backend Project CRUD, Member Management, Invite Flow (`@username`/`email`/Crew Preset, token hash + TTL, anti-enumeration)
+- [ ] **M2.4** Backend `user_contacts` CRUD & Recent Collaborators
+- [ ] **M2.5** Nối API thật & Validation FE cho `WorkspaceDashboardPage`, `ContactsPage`, `InviteAcceptPage`, tab `Members`
 
 ---
 
-## Phase 4: System Admin Console, Kiểm thử & Go-Live (Tuần 5–6)
-- [ ] **P4.1** Backend & Frontend **System Admin Console** (`/admin`: Overview Stats, AI Usage/Cost/Quota, **Kill-switch**, User Management, Project Metadata Oversight & Security Audit Log)
-- [ ] **P4.2** Kiểm thử toàn diện: RBAC/IDOR tests, Last Owner race condition, AI JSON malformed fallback, Import Trello/CSV, E2E luồng 5 roles
-- [ ] **P4.3** Hoàn thiện cấu hình Deploy Production (`Dockerfile` / env) & cập nhật báo cáo đề tài cuối kỳ (`15/01/2027`)
+## M3 — Kanban Board, Collaboration & My Tasks
+- [ ] **M3.1** Backend Columns API (CRUD, reorder, WIP Limit, `is_done_column`)
+- [ ] **M3.2** Backend Tasks API (CRUD, filter/search, move/reorder, `moved_to_column_at`, `completed_at`, bắt buộc `blocked_reason`)
+- [ ] **M3.3** Backend Subtasks, Comments `@mention` parser, `activity_logs` & `GET /api/v1/my-tasks`
+- [ ] **M3.4** Polish FE Kanban Board: Optimistic UI + rollback, keyboard move alternative, Markdown XSS-safe, URL query filter sync, nối API thật
+
+---
+
+## M4 — Flow Metrics & Import Kanban Board Wizard
+- [ ] **M4.1** Backend SQL Flow Metrics (Throughput theo tuần, Cycle Time theo cột, WIP Aging)
+- [ ] **M4.2** Backend Import API (`/preview` & `/commit` trong 1 `@Transactional`): Trello `.json`, `.csv/.xlsx`, file size/MIME/formula-injection guard
+- [ ] **M4.3** FE: Nâng cấp `FlowMetricsModal` & `ImportBoardModal` đọc file upload thật, sửa inline lỗi trước khi commit
+
+---
+
+## M5 — AI & Agentic Pipeline (LLM + JSON)
+- [ ] **M5.1** `LlmClientService`: Structured JSON Schema, timeout 25s, retry 2x, Graceful Fallback, Prompt Injection delimiter, `ai_usage_logs`, Rate Limit, Kill-Switch check
+- [ ] **M5.2** AI 1 — Story Breakdown Backend + nối `AiBreakdownModal` (HITL Preview → bulk-insert)
+- [ ] **M5.3** AI 2 — Hybrid Weekly Report (SQL deterministic + LLM summary), Cron đầu tuần, On-demand Cooldown 15m, nối `WeeklyReportModal`
+
+---
+
+## M6 — Thông báo đa kênh (In-App + Email + Zalo Webhook)
+- [ ] **M6.1** Backend In-App Notifications API + FE Notification popover & danh sách
+- [ ] **M6.2** Email Service (`JavaMailSender` + templates: Invite, Verify, Reset Password, Overdue, Weekly Report)
+- [ ] **M6.3** Outgoing Webhook (`ZALO_BOT`, `ZALO_OA`, `N8N`, `GENERIC`) + SSRF Guard + HMAC signature + Retry + Test Webhook endpoint & UI
+
+---
+
+## M7 — System Admin Console & Observability
+- [ ] **M7.1** Backend `/api/v1/admin/**` (Overview KPIs, AI logs/cost/quota/Kill-Switch, User Suspend/Activate + revoke sessions, Metadata-only Project Oversight, Audit Log)
+- [ ] **M7.2** Nối FE `AdminDashboardPage` với API thật + pagination, date filter, confirm dialog
+- [ ] **M7.3** Spring Actuator health/metrics & structured JSON logging (mask secrets/tokens)
+
+---
+
+## M8 — Kiểm thử toàn diện & Security Audit
+- [ ] **M8.1** Backend Unit & Integration Tests: Auth, Token Family reuse, RBAC/IDOR, Last Owner concurrency, AI JSON fallback, SSRF guard
+- [ ] **M8.2** Frontend Tests & E2E Playwright cho 5 roles (Guest, `VIEWER`, `MEMBER`, `OWNER`, `SYSTEM_ADMIN`)
+- [ ] **M8.3** Security & A11y Audit cuối cùng (cookies/storage, XSS, CORS, keyboard nav)
+
+---
+
+## M9 — Config, Secrets & Go-Live *(Bước cuối cùng)*
+- [ ] **M9.1** Tạo `.env.example` & cấu hình toàn bộ secrets (DB, JWT keys, Google OAuth, LLM API Key, SMTP, Webhook secret, CORS/Cookie)
+- [ ] **M9.2** `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.prod.yml` & Reverse Proxy HTTPS/CSP headers
+- [ ] **M9.3** Chạy Flyway migration trên DB production, cấu hình backup & thực hiện Smoke Test toàn luồng
+- [ ] **M9.4** Hoàn thiện tài liệu bàn giao & báo cáo đề tài (`15/01/2027`)
