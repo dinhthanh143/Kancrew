@@ -1,6 +1,6 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AtSign, Mail, User } from 'lucide-react'
+import { AtSign, CheckCircle2, Loader2, Mail, User } from 'lucide-react'
 import { useToast } from '../../components/ui/toastContext'
 import { AuthSplitLayout } from './AuthSplitLayout'
 import {
@@ -9,7 +9,17 @@ import {
   PasswordInput,
   PasswordStrengthMeter,
 } from './AuthFormControls'
-import { evaluatePasswordStrength } from './passwordStrength'
+import {
+  normalizeEmail,
+  normalizeUsername,
+  validateConfirmPassword,
+  validateEmail,
+  validateFullName,
+  validatePassword,
+  validateRegisterForm,
+  validateUsername,
+} from './authValidation'
+import { checkUsernameAvailability } from './authApi'
 
 export function RegisterPage() {
   const navigate = useNavigate()
@@ -20,20 +30,94 @@ export function RegisterPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [touched, setTouched] = useState<Record<string, boolean>>({})
+  const [submitted, setSubmitted] = useState(false)
+  const [serverErrors, setServerErrors] = useState<Record<string, string>>({})
+  const [usernameAvailability, setUsernameAvailability] = useState<{
+    username: string
+    status: 'available' | 'taken' | 'idle'
+  } | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
 
-  const usernameValid = /^[a-z0-9._-]{3,30}$/.test(username)
-  const pwStrength = evaluatePasswordStrength(password)
-  const confirmMismatch = confirmPassword.length > 0 && confirmPassword !== password
+  const usernameCheck = validateUsername(username)
+  const fullNameCheck = validateFullName(fullName)
+  const emailCheck = validateEmail(email)
+  const passwordCheck = validatePassword(password)
+  const confirmCheck = validateConfirmPassword(password, confirmPassword)
+
+  const usernameStatus: 'idle' | 'checking' | 'available' | 'taken' = !usernameCheck.valid
+    ? 'idle'
+    : usernameAvailability?.username === usernameCheck.normalized
+      ? usernameAvailability.status
+      : 'checking'
+
+  useEffect(() => {
+    if (!usernameCheck.valid) return
+    let active = true
+    const target = usernameCheck.normalized
+    const timer = window.setTimeout(async () => {
+      const res = await checkUsernameAvailability(target)
+      if (!active) return
+      if (!res) {
+        setUsernameAvailability({ username: target, status: 'idle' })
+        return
+      }
+      if (res.available) {
+        setUsernameAvailability({ username: target, status: 'available' })
+        setServerErrors((prev) => {
+          const next = { ...prev }
+          delete next.username
+          return next
+        })
+      } else {
+        setUsernameAvailability({ username: target, status: 'taken' })
+        setServerErrors((prev) => ({
+          ...prev,
+          username:
+            res.reason === 'RESERVED_USERNAME'
+              ? 'Username chứa từ khóa hệ thống không được phép.'
+              : 'Username này đã được sử dụng.',
+        }))
+      }
+    }, 350)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [usernameCheck.valid, usernameCheck.normalized])
+
+  const showError = (field: string, localError?: string) => {
+    if (serverErrors[field]) return serverErrors[field]
+    if ((touched[field] || submitted) && localError) return localError
+    return undefined
+  }
+
+  const usernameError = showError('username', usernameCheck.error)
+  const fullNameError = showError('fullName', fullNameCheck.error)
+  const emailError = showError('email', emailCheck.error)
+  const passwordError = showError('password', passwordCheck.error)
+  const confirmError = showError('confirmPassword', confirmCheck.error)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!usernameValid || !pwStrength.isValidPolicy || confirmPassword !== password) return
+    setSubmitted(true)
+    const validation = validateRegisterForm({
+      username,
+      fullName,
+      email,
+      password,
+      confirmPassword,
+    })
+    if (!validation.valid || usernameStatus === 'taken') return
+
     setSubmitting(true)
     window.setTimeout(() => {
       setSubmitting(false)
-      toast.success('Đăng ký thành công', 'Chào mừng bạn đến với Kancrew Workspace.')
+      toast.success(
+        'Đăng ký thành công',
+        `Tài khoản @${normalizeUsername(username)} (${normalizeEmail(email)}) đã sẵn sàng.`,
+      )
       navigate('/workspace')
     }, 250)
   }
@@ -62,11 +146,25 @@ export function RegisterPage() {
           <div className="flex-grow border-t border-[#E6DAC6]" />
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
           <div>
-            <label htmlFor="reg-username" className="block text-xs font-semibold text-[#2C1E16] mb-1">
-              Username (dùng cho @mention &amp; Invite)
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label htmlFor="reg-username" className="block text-xs font-semibold text-[#2C1E16]">
+                Username (dùng cho @mention &amp; Invite)
+              </label>
+              {usernameStatus === 'checking' && (
+                <span className="inline-flex items-center gap-1 text-[11px] text-[#6B5848]">
+                  <Loader2 className="w-3 h-3 animate-spin" aria-hidden={true} />
+                  Đang kiểm tra...
+                </span>
+              )}
+              {usernameStatus === 'available' && !usernameError && (
+                <span className="inline-flex items-center gap-1 text-[11px] text-[#3F6212] font-semibold">
+                  <CheckCircle2 className="w-3 h-3" aria-hidden={true} />
+                  Có thể sử dụng
+                </span>
+              )}
+            </div>
             <div className="relative">
               <AtSign
                 className="w-4 h-4 text-[#9A8674] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -77,17 +175,30 @@ export function RegisterPage() {
                 type="text"
                 required
                 autoComplete="username"
-                aria-invalid={username.length > 0 && !usernameValid}
-                aria-describedby={username.length > 0 && !usernameValid ? 'reg-username-error' : undefined}
+                aria-invalid={Boolean(usernameError)}
+                aria-describedby={usernameError ? 'reg-username-error' : undefined}
                 value={username}
-                onChange={(e) => setUsername(e.target.value.toLowerCase().trim())}
+                onChange={(e) => {
+                  setUsername(e.target.value.toLowerCase())
+                  setServerErrors((prev) => {
+                    const next = { ...prev }
+                    delete next.username
+                    return next
+                  })
+                }}
+                onBlur={() => {
+                  setUsername((prev) => normalizeUsername(prev))
+                  setTouched((prev) => ({ ...prev, username: true }))
+                }}
                 placeholder="dinhthanh"
-                className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm font-mono-code text-[#2C1E16] focus:outline-none focus:border-[#D97706]"
+                className={`w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border text-sm font-mono-code text-[#2C1E16] focus:outline-none focus:border-[#D97706] ${
+                  usernameError ? 'border-[#B91C1C]' : 'border-[#CBB697]'
+                }`}
               />
             </div>
-            {username.length > 0 && !usernameValid && (
+            {usernameError && (
               <p id="reg-username-error" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
-                Chỉ dùng chữ thường a-z, số 0-9, dấu chấm, gạch dưới hoặc gạch ngang (3–30 ký tự).
+                {usernameError}
               </p>
             )}
           </div>
@@ -107,12 +218,22 @@ export function RegisterPage() {
                   type="text"
                   required
                   autoComplete="name"
+                  aria-invalid={Boolean(fullNameError)}
+                  aria-describedby={fullNameError ? 'reg-fullname-error' : undefined}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
+                  onBlur={() => setTouched((prev) => ({ ...prev, fullName: true }))}
                   placeholder="Đinh Đình Thành"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm text-[#2C1E16] focus:outline-none focus:border-[#D97706]"
+                  className={`w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border text-sm text-[#2C1E16] focus:outline-none focus:border-[#D97706] ${
+                    fullNameError ? 'border-[#B91C1C]' : 'border-[#CBB697]'
+                  }`}
                 />
               </div>
+              {fullNameError && (
+                <p id="reg-fullname-error" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
+                  {fullNameError}
+                </p>
+              )}
             </div>
 
             <div>
@@ -129,12 +250,25 @@ export function RegisterPage() {
                   type="email"
                   required
                   autoComplete="email"
+                  aria-invalid={Boolean(emailError)}
+                  aria-describedby={emailError ? 'reg-email-error' : undefined}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  onBlur={() => {
+                    setEmail((prev) => normalizeEmail(prev))
+                    setTouched((prev) => ({ ...prev, email: true }))
+                  }}
                   placeholder="thanh.dd@kancrew.vn"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm text-[#2C1E16] focus:outline-none focus:border-[#D97706]"
+                  className={`w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border text-sm text-[#2C1E16] focus:outline-none focus:border-[#D97706] ${
+                    emailError ? 'border-[#B91C1C]' : 'border-[#CBB697]'
+                  }`}
                 />
               </div>
+              {emailError && (
+                <p id="reg-email-error" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
+                  {emailError}
+                </p>
+              )}
             </div>
           </div>
 
@@ -145,14 +279,22 @@ export function RegisterPage() {
             <PasswordInput
               id="reg-pw"
               value={password}
-              onChange={setPassword}
+              onChange={(val) => {
+                setPassword(val)
+                setTouched((prev) => ({ ...prev, password: true }))
+              }}
               minLength={8}
               autoComplete="new-password"
               placeholder="Tối thiểu 8 ký tự (Hoa, thường, số)"
-              describedBy="reg-pw-strength"
-              invalid={password.length > 0 && !pwStrength.isValidPolicy}
+              describedBy={passwordError ? 'reg-pw-error reg-pw-strength' : 'reg-pw-strength'}
+              invalid={Boolean(passwordError)}
             />
             <PasswordStrengthMeter id="reg-pw-strength" password={password} />
+            {passwordError && (
+              <p id="reg-pw-error" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
+                {passwordError}
+              </p>
+            )}
           </div>
 
           <div>
@@ -162,16 +304,19 @@ export function RegisterPage() {
             <PasswordInput
               id="reg-pw-confirm"
               value={confirmPassword}
-              onChange={setConfirmPassword}
+              onChange={(val) => {
+                setConfirmPassword(val)
+                setTouched((prev) => ({ ...prev, confirmPassword: true }))
+              }}
               minLength={8}
               autoComplete="new-password"
               placeholder="Nhập lại mật khẩu"
-              describedBy={confirmMismatch ? 'reg-pw-confirm-error' : undefined}
-              invalid={confirmMismatch}
+              describedBy={confirmError ? 'reg-pw-confirm-error' : undefined}
+              invalid={Boolean(confirmError)}
             />
-            {confirmMismatch && (
+            {confirmError && (
               <p id="reg-pw-confirm-error" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
-                Mật khẩu xác nhận chưa khớp.
+                {confirmError}
               </p>
             )}
           </div>
@@ -180,11 +325,7 @@ export function RegisterPage() {
             loading={submitting}
             idleLabel="Đăng ký tài khoản"
             loadingLabel="Đang tạo tài khoản..."
-            disabled={
-              (username.length > 0 && !usernameValid) ||
-              (password.length > 0 && !pwStrength.isValidPolicy) ||
-              confirmMismatch
-            }
+            disabled={usernameStatus === 'taken'}
           />
         </form>
 

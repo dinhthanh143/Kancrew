@@ -7,7 +7,8 @@ import { logout } from '../../store/authSlice'
 import { Avatar, RoleBadge, WoodyButton, WoodyModal } from '../../components/ui/WoodyPrimitives'
 import { useToast } from '../../components/ui/toastContext'
 import { AuthSubmitButton, PasswordInput, PasswordStrengthMeter } from './AuthFormControls'
-import { evaluatePasswordStrength, parseSessionDeviceLabel } from './passwordStrength'
+import { parseSessionDeviceLabel } from './passwordStrength'
+import { validateConfirmPassword, validateFullName, validatePassword } from './authValidation'
 
 interface ActiveSessionItem {
   id: string
@@ -41,23 +42,33 @@ export function ProfileSettingsPage() {
   const user = useSelector((s: RootState) => s.auth.user)
 
   const [fullName, setFullName] = useState(user?.fullName ?? '')
+  const [fullNameError, setFullNameError] = useState<string | undefined>()
   const [savingProfile, setSavingProfile] = useState(false)
 
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [pwSubmitted, setPwSubmitted] = useState(false)
   const [savingPassword, setSavingPassword] = useState(false)
 
   const [sessions, setSessions] = useState<ActiveSessionItem[]>(INITIAL_SESSIONS)
   const [logoutAllConfirmOpen, setLogoutAllConfirmOpen] = useState(false)
 
-  const newPwStrength = evaluatePasswordStrength(newPassword)
-  const pwMismatch = confirmPassword.length > 0 && confirmPassword !== newPassword
+  const newPwCheck = validatePassword(newPassword)
+  const confirmPwCheck = validateConfirmPassword(newPassword, confirmPassword)
+  const newPwError = (newPassword.length > 0 || pwSubmitted) ? newPwCheck.error : undefined
+  const confirmPwError = (confirmPassword.length > 0 || pwSubmitted) ? confirmPwCheck.error : undefined
   const otherSessionCount = sessions.filter((s) => !s.current).length
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!fullName.trim()) return
+    const check = validateFullName(fullName)
+    if (!check.valid) {
+      setFullNameError(check.error)
+      return
+    }
+    setFullNameError(undefined)
+    setFullName(check.normalized)
     setSavingProfile(true)
     window.setTimeout(() => {
       setSavingProfile(false)
@@ -67,10 +78,12 @@ export function ProfileSettingsPage() {
 
   const handleChangePassword = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!currentPassword || !newPwStrength.isValidPolicy || confirmPassword !== newPassword) return
+    setPwSubmitted(true)
+    if (!currentPassword || !newPwCheck.valid || !confirmPwCheck.valid) return
     setSavingPassword(true)
     window.setTimeout(() => {
       setSavingPassword(false)
+      setPwSubmitted(false)
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
@@ -169,10 +182,22 @@ export function ProfileSettingsPage() {
                 id="prof-fullname"
                 type="text"
                 required
+                aria-invalid={Boolean(fullNameError)}
+                aria-describedby={fullNameError ? 'prof-fullname-err' : undefined}
                 value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm text-[#2C1E16] focus:outline-none focus:border-[#D97706]"
+                onChange={(e) => {
+                  setFullName(e.target.value)
+                  if (fullNameError) setFullNameError(undefined)
+                }}
+                className={`w-full px-3 py-2 rounded-lg bg-[#FFFDF8] border text-sm text-[#2C1E16] focus:outline-none focus:border-[#D97706] ${
+                  fullNameError ? 'border-[#B91C1C]' : 'border-[#CBB697]'
+                }`}
               />
+              {fullNameError && (
+                <p id="prof-fullname-err" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
+                  {fullNameError}
+                </p>
+              )}
             </div>
 
             <AuthSubmitButton
@@ -190,7 +215,7 @@ export function ProfileSettingsPage() {
             <h2 className="text-base font-bold text-[#2C1E16]">Đổi mật khẩu</h2>
           </div>
 
-          <form onSubmit={handleChangePassword} className="space-y-3.5">
+          <form onSubmit={handleChangePassword} noValidate className="space-y-3.5">
             <div>
               <label htmlFor="cp-current" className="block text-xs font-semibold text-[#2C1E16] mb-1">
                 Mật khẩu hiện tại
@@ -200,6 +225,7 @@ export function ProfileSettingsPage() {
                 value={currentPassword}
                 onChange={setCurrentPassword}
                 autoComplete="current-password"
+                invalid={pwSubmitted && !currentPassword}
               />
             </div>
 
@@ -213,10 +239,15 @@ export function ProfileSettingsPage() {
                 onChange={setNewPassword}
                 minLength={8}
                 autoComplete="new-password"
-                describedBy="cp-strength"
-                invalid={newPassword.length > 0 && !newPwStrength.isValidPolicy}
+                describedBy={newPwError ? 'cp-new-err cp-strength' : 'cp-strength'}
+                invalid={Boolean(newPwError)}
               />
               <PasswordStrengthMeter id="cp-strength" password={newPassword} />
+              {newPwError && (
+                <p id="cp-new-err" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
+                  {newPwError}
+                </p>
+              )}
             </div>
 
             <div>
@@ -229,12 +260,12 @@ export function ProfileSettingsPage() {
                 onChange={setConfirmPassword}
                 minLength={8}
                 autoComplete="new-password"
-                describedBy={pwMismatch ? 'cp-confirm-err' : undefined}
-                invalid={pwMismatch}
+                describedBy={confirmPwError ? 'cp-confirm-err' : undefined}
+                invalid={Boolean(confirmPwError)}
               />
-              {pwMismatch && (
+              {confirmPwError && (
                 <p id="cp-confirm-err" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
-                  Mật khẩu xác nhận chưa khớp.
+                  {confirmPwError}
                 </p>
               )}
             </div>
@@ -243,7 +274,6 @@ export function ProfileSettingsPage() {
               loading={savingPassword}
               idleLabel="Cập nhật mật khẩu"
               loadingLabel="Đang cập nhật..."
-              disabled={!currentPassword || !newPwStrength.isValidPolicy || pwMismatch || !confirmPassword}
             />
           </form>
         </section>

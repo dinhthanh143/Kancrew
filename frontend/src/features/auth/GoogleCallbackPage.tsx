@@ -4,6 +4,7 @@ import { AlertOctagon, AtSign, Loader2 } from 'lucide-react'
 import { useToast } from '../../components/ui/toastContext'
 import { AuthSplitLayout } from './AuthSplitLayout'
 import { AuthSubmitButton } from './AuthFormControls'
+import { normalizeUsername, validateUsername } from './authValidation'
 
 export function GoogleCallbackPage() {
   const [searchParams] = useSearchParams()
@@ -22,9 +23,11 @@ export function GoogleCallbackPage() {
     return 'verifying'
   })
   const [username, setUsername] = useState('')
+  const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
-  const usernameValid = /^[a-z0-9._-]{3,30}$/.test(username)
+  const usernameCheck = validateUsername(username)
+  const usernameError = (username.length > 0 || submitted) ? usernameCheck.error : undefined
 
   useEffect(() => {
     if (status !== 'verifying') return
@@ -41,11 +44,12 @@ export function GoogleCallbackPage() {
 
   const handleCompleteOnboarding = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!usernameValid) return
+    setSubmitted(true)
+    if (!usernameCheck.valid) return
     setSubmitting(true)
     window.setTimeout(() => {
       setSubmitting(false)
-      toast.success('Hoàn tất thiết lập @username', `Tài khoản @${username} đã sẵn sàng.`)
+      toast.success('Hoàn tất thiết lập @username', `Tài khoản @${usernameCheck.normalized} đã sẵn sàng.`)
       navigate('/workspace', { replace: true })
     }, 250)
   }
@@ -74,7 +78,7 @@ export function GoogleCallbackPage() {
       )}
 
       {status === 'onboarding' && (
-        <form onSubmit={handleCompleteOnboarding} className="space-y-4">
+        <form onSubmit={handleCompleteOnboarding} noValidate className="space-y-4">
           <div>
             <label htmlFor="oauth-username" className="block text-xs font-semibold text-[#2C1E16] mb-1.5">
               @username duy nhất
@@ -89,16 +93,19 @@ export function GoogleCallbackPage() {
                 type="text"
                 required
                 value={username}
-                aria-invalid={username.length > 0 && !usernameValid}
-                aria-describedby={username.length > 0 && !usernameValid ? 'oauth-username-err' : undefined}
-                onChange={(e) => setUsername(e.target.value.toLowerCase().trim())}
+                aria-invalid={Boolean(usernameError)}
+                aria-describedby={usernameError ? 'oauth-username-err' : undefined}
+                onChange={(e) => setUsername(e.target.value.toLowerCase())}
+                onBlur={() => setUsername((prev) => normalizeUsername(prev))}
                 placeholder="dinhthanh"
-                className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm font-mono-code text-[#2C1E16] focus:outline-none focus:border-[#D97706]"
+                className={`w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border text-sm font-mono-code text-[#2C1E16] focus:outline-none focus:border-[#D97706] ${
+                  usernameError ? 'border-[#B91C1C]' : 'border-[#CBB697]'
+                }`}
               />
             </div>
-            {username.length > 0 && !usernameValid && (
+            {usernameError && (
               <p id="oauth-username-err" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
-                Chỉ dùng chữ thường a-z, số 0-9, dấu chấm, gạch dưới hoặc gạch ngang (3–30 ký tự).
+                {usernameError}
               </p>
             )}
           </div>
@@ -107,7 +114,6 @@ export function GoogleCallbackPage() {
             loading={submitting}
             idleLabel="Hoàn tất & Vào Workspace"
             loadingLabel="Đang tạo hồ sơ..."
-            disabled={!usernameValid}
           />
         </form>
       )}

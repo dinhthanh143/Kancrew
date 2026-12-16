@@ -3,15 +3,23 @@ import { Link } from 'react-router-dom'
 import { CheckCircle2, Mail } from 'lucide-react'
 import { AuthSplitLayout } from './AuthSplitLayout'
 import { AuthSubmitButton } from './AuthFormControls'
+import { normalizeEmail, validateEmail } from './authValidation'
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
+  const [emailError, setEmailError] = useState<string | undefined>()
   const [sent, setSent] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!email.trim()) return
+    const check = validateEmail(email)
+    if (!check.valid) {
+      setEmailError(check.error)
+      return
+    }
+    setEmailError(undefined)
+    setEmail(check.normalized)
     setSubmitting(true)
     window.setTimeout(() => {
       setSubmitting(false)
@@ -31,7 +39,7 @@ export function ForgotPasswordPage() {
             <div className="space-y-1 text-sm text-[#2C1E16]">
               <p className="font-semibold">Kiểm tra hộp thư của bạn</p>
               <p className="text-xs text-[#6B5848] leading-relaxed">
-                Nếu địa chỉ <strong className="text-[#2C1E16]">{email.trim().toLowerCase()}</strong> tồn
+                Nếu địa chỉ <strong className="text-[#2C1E16]">{normalizeEmail(email)}</strong> tồn
                 tại trên hệ thống, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu.
               </p>
             </div>
@@ -51,7 +59,7 @@ export function ForgotPasswordPage() {
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div>
             <label htmlFor="forgot-email" className="block text-xs font-semibold text-[#2C1E16] mb-1.5">
               Email đã đăng ký
@@ -66,12 +74,25 @@ export function ForgotPasswordPage() {
                 type="email"
                 required
                 autoComplete="email"
+                aria-invalid={Boolean(emailError)}
+                aria-describedby={emailError ? 'forgot-email-err' : undefined}
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  if (emailError) setEmailError(undefined)
+                }}
+                onBlur={() => setEmail((prev) => normalizeEmail(prev))}
                 placeholder="thanh.dd@kancrew.vn"
-                className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm text-[#2C1E16] focus:outline-none focus:border-[#D97706]"
+                className={`w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border text-sm text-[#2C1E16] focus:outline-none focus:border-[#D97706] ${
+                  emailError ? 'border-[#B91C1C]' : 'border-[#CBB697]'
+                }`}
               />
             </div>
+            {emailError && (
+              <p id="forgot-email-err" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
+                {emailError}
+              </p>
+            )}
           </div>
 
           <AuthSubmitButton

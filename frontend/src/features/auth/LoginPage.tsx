@@ -7,6 +7,7 @@ import { WoodyButton } from '../../components/ui/WoodyPrimitives'
 import { useToast } from '../../components/ui/toastContext'
 import { AuthSplitLayout } from './AuthSplitLayout'
 import { AuthSubmitButton, GoogleContinueButton, PasswordInput } from './AuthFormControls'
+import { normalizeUsername, validateLoginForm } from './authValidation'
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -15,14 +16,20 @@ export function LoginPage() {
 
   const [identifier, setIdentifier] = useState(import.meta.env.DEV ? 'dinhthanh' : '')
   const [password, setPassword] = useState(import.meta.env.DEV ? 'Password123!' : '')
+  const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!identifier.trim() || !password) return
+    const validation = validateLoginForm({ identifier, password })
+    if (!validation.valid) {
+      setErrors(validation.errors)
+      return
+    }
+    setErrors({})
     setSubmitting(true)
-    const clean = identifier.replace(/^@/, '').trim().toLowerCase()
+    const clean = normalizeUsername(identifier)
     const target = ['dinhthanh', 'minhanh', 'vanquy', 'admin'].includes(clean) ? clean : 'dinhthanh'
     window.setTimeout(() => {
       if (import.meta.env.DEV) {
@@ -64,7 +71,7 @@ export function LoginPage() {
           <div className="flex-grow border-t border-[#E6DAC6]" />
         </div>
 
-        <form onSubmit={handleLogin} className="space-y-4">
+        <form onSubmit={handleLogin} noValidate className="space-y-4">
           <div>
             <label htmlFor="login-id" className="block text-xs font-semibold text-[#2C1E16] mb-1.5">
               Email hoặc @username
@@ -79,12 +86,24 @@ export function LoginPage() {
                 type="text"
                 required
                 autoComplete="username"
+                aria-invalid={Boolean(errors.identifier)}
+                aria-describedby={errors.identifier ? 'login-id-err' : undefined}
                 value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
+                onChange={(e) => {
+                  setIdentifier(e.target.value)
+                  if (errors.identifier) setErrors((prev) => ({ ...prev, identifier: '' }))
+                }}
                 placeholder="@dinhthanh hoặc email@domain.vn"
-                className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm text-[#2C1E16] focus:outline-none focus:border-[#D97706]"
+                className={`w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border text-sm text-[#2C1E16] focus:outline-none focus:border-[#D97706] ${
+                  errors.identifier ? 'border-[#B91C1C]' : 'border-[#CBB697]'
+                }`}
               />
             </div>
+            {errors.identifier && (
+              <p id="login-id-err" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
+                {errors.identifier}
+              </p>
+            )}
           </div>
 
           <div>
@@ -99,9 +118,19 @@ export function LoginPage() {
             <PasswordInput
               id="login-pw"
               value={password}
-              onChange={setPassword}
+              onChange={(val) => {
+                setPassword(val)
+                if (errors.password) setErrors((prev) => ({ ...prev, password: '' }))
+              }}
               autoComplete="current-password"
+              describedBy={errors.password ? 'login-pw-err' : undefined}
+              invalid={Boolean(errors.password)}
             />
+            {errors.password && (
+              <p id="login-pw-err" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
+                {errors.password}
+              </p>
+            )}
           </div>
 
           <AuthSubmitButton

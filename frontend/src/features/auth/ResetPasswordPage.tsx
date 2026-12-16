@@ -4,7 +4,7 @@ import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 import { useToast } from '../../components/ui/toastContext'
 import { AuthSplitLayout } from './AuthSplitLayout'
 import { AuthSubmitButton, PasswordInput, PasswordStrengthMeter } from './AuthFormControls'
-import { evaluatePasswordStrength } from './passwordStrength'
+import { validateConfirmPassword, validatePassword } from './authValidation'
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams()
@@ -14,15 +14,19 @@ export function ResetPasswordPage() {
   const token = searchParams.get('token')?.trim() ?? ''
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
+  const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [completed, setCompleted] = useState(false)
 
-  const strength = evaluatePasswordStrength(newPassword)
-  const mismatch = confirmPassword.length > 0 && confirmPassword !== newPassword
+  const pwCheck = validatePassword(newPassword)
+  const confirmCheck = validateConfirmPassword(newPassword, confirmPassword)
+  const showPwError = (newPassword.length > 0 || submitted) ? pwCheck.error : undefined
+  const showConfirmError = (confirmPassword.length > 0 || submitted) ? confirmCheck.error : undefined
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!token || !strength.isValidPolicy || confirmPassword !== newPassword) return
+    setSubmitted(true)
+    if (!token || !pwCheck.valid || !confirmCheck.valid) return
     setSubmitting(true)
     window.setTimeout(() => {
       setSubmitting(false)
@@ -85,7 +89,7 @@ export function ResetPasswordPage() {
           </button>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div>
             <label htmlFor="reset-pw" className="block text-xs font-semibold text-[#2C1E16] mb-1.5">
               Mật khẩu mới
@@ -97,10 +101,15 @@ export function ResetPasswordPage() {
               minLength={8}
               autoComplete="new-password"
               placeholder="Tối thiểu 8 ký tự (Hoa, thường, số)"
-              describedBy="reset-pw-strength"
-              invalid={newPassword.length > 0 && !strength.isValidPolicy}
+              describedBy={showPwError ? 'reset-pw-err reset-pw-strength' : 'reset-pw-strength'}
+              invalid={Boolean(showPwError)}
             />
             <PasswordStrengthMeter id="reset-pw-strength" password={newPassword} />
+            {showPwError && (
+              <p id="reset-pw-err" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
+                {showPwError}
+              </p>
+            )}
           </div>
 
           <div>
@@ -117,12 +126,12 @@ export function ResetPasswordPage() {
               minLength={8}
               autoComplete="new-password"
               placeholder="Nhập lại mật khẩu mới"
-              describedBy={mismatch ? 'reset-pw-confirm-error' : undefined}
-              invalid={mismatch}
+              describedBy={showConfirmError ? 'reset-pw-confirm-error' : undefined}
+              invalid={Boolean(showConfirmError)}
             />
-            {mismatch && (
+            {showConfirmError && (
               <p id="reset-pw-confirm-error" role="alert" className="text-[11px] text-[#B91C1C] mt-1">
-                Mật khẩu xác nhận chưa khớp.
+                {showConfirmError}
               </p>
             )}
           </div>
@@ -131,7 +140,6 @@ export function ResetPasswordPage() {
             loading={submitting}
             idleLabel="Cập nhật mật khẩu"
             loadingLabel="Đang lưu mật khẩu..."
-            disabled={!strength.isValidPolicy || mismatch || confirmPassword.length === 0}
           />
         </form>
       )}
