@@ -2,7 +2,10 @@ package com.kancrew.auth.validation;
 
 import com.kancrew.common.GlobalExceptionHandler;
 import com.kancrew.common.TraceIdFilter;
+import com.kancrew.config.JwtProperties;
 import com.kancrew.config.SecurityConfig;
+import com.kancrew.security.JwtAuthFilter;
+import com.kancrew.security.JwtService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -19,7 +22,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = AuthValidationController.class)
-@Import({GlobalExceptionHandler.class, TraceIdFilter.class, SecurityConfig.class})
+@Import({
+        GlobalExceptionHandler.class,
+        TraceIdFilter.class,
+        SecurityConfig.class,
+        JwtService.class,
+        JwtAuthFilter.class
+})
 class AuthValidationControllerTest {
 
     @Autowired

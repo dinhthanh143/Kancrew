@@ -4,7 +4,10 @@ import com.kancrew.common.exception.ConflictException;
 import com.kancrew.common.exception.ForbiddenException;
 import com.kancrew.common.exception.ResourceNotFoundException;
 import com.kancrew.common.exception.ServiceUnavailableException;
+import com.kancrew.config.JwtProperties;
 import com.kancrew.config.SecurityConfig;
+import com.kancrew.security.JwtAuthFilter;
+import com.kancrew.security.JwtService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -39,7 +42,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = {HealthController.class, GlobalExceptionHandlerTest.TestStubController.class})
-@Import({GlobalExceptionHandler.class, TraceIdFilter.class, SecurityConfig.class, GlobalExceptionHandlerTest.TestStubController.class})
+@Import({
+        GlobalExceptionHandler.class,
+        TraceIdFilter.class,
+        SecurityConfig.class,
+        JwtService.class,
+        JwtAuthFilter.class,
+        GlobalExceptionHandlerTest.TestStubController.class
+})
 class GlobalExceptionHandlerTest {
 
     @Autowired

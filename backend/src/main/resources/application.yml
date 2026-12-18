@@ -23,8 +23,13 @@ spring:
 kancrew:
   jwt:
     secret: ${JWT_SECRET:dev-only-change-me-to-a-long-256-bit-secret-key-for-kancrew}
-    access-expiration-ms: 900000
-    refresh-expiration-ms: 604800000
+    access-expiration-ms: ${JWT_ACCESS_EXPIRATION_MS:900000}
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+    refresh-cookie-name: kancrew_refresh_token
+    cookie-secure: ${COOKIE_SECURE:false}
+    cookie-same-site: Lax
+    cookie-path: /api/v1/auth
+    cookie-domain: ${COOKIE_DOMAIN:}
   ai:
     provider: ${AI_PROVIDER:gemini}
     api-key: ${AI_API_KEY:}
