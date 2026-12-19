@@ -146,7 +146,7 @@ public class RefreshTokenService {
 
         RefreshToken saved = refreshTokenRepository.save(entity);
         String accessToken = jwtService.issueAccessToken(user);
-        return new IssuedTokens(accessToken, rawRefreshToken, familyId, saved.getId());
+        return new IssuedTokens(accessToken, rawRefreshToken, familyId, saved.getId(), user.getId());
     }
 
     private String truncate(String val, int maxLen) {
