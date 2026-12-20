@@ -30,6 +30,11 @@ kancrew:
     cookie-same-site: Lax
     cookie-path: /api/v1/auth
     cookie-domain: ${COOKIE_DOMAIN:}
+  oauth:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:5173/auth/google/callback}
   ai:
     provider: ${AI_PROVIDER:gemini}
     api-key: ${AI_API_KEY:}

@@ -1,14 +1,19 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertOctagon, AtSign, Loader2 } from 'lucide-react'
+import { useDispatch } from 'react-redux'
+import { setCredentials } from '../../store/authSlice'
 import { useToast } from '../../components/ui/toastContext'
+import { extractApiError } from '../../lib/apiError'
 import { AuthSplitLayout } from './AuthSplitLayout'
 import { AuthSubmitButton } from './AuthFormControls'
 import { normalizeUsername, validateUsername } from './authValidation'
+import { authenticateWithGoogleCode, completeGoogleOnboarding } from './authApi'
 
 export function GoogleCallbackPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const dispatch = useDispatch()
   const toast = useToast()
 
   const oauthError = searchParams.get('error')
@@ -18,40 +23,112 @@ export function GoogleCallbackPage() {
 
   const [status, setStatus] = useState<'verifying' | 'onboarding' | 'error'>(() => {
     if (oauthError) return 'error'
-    if (needsOnboardingParam) return 'onboarding'
+    if (needsOnboardingParam && isDemo) return 'onboarding'
     if (!code && !isDemo) return 'error'
     return 'verifying'
   })
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [username, setUsername] = useState('')
+  const [serverError, setServerError] = useState<string | undefined>()
   const [submitted, setSubmitted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
   const usernameCheck = validateUsername(username)
-  const usernameError = (username.length > 0 || submitted) ? usernameCheck.error : undefined
+  const usernameError = serverError ?? ((username.length > 0 || submitted) ? usernameCheck.error : undefined)
 
   useEffect(() => {
     if (status !== 'verifying') return
-    const timer = window.setTimeout(() => {
-      if (isDemo && !needsOnboardingParam) {
+    let active = true
+
+    if (isDemo && !code) {
+      const timer = window.setTimeout(() => {
+        if (!active) return
         toast.success('Đã xác thực Google OAuth')
         navigate('/workspace', { replace: true })
-      } else if (code) {
-        setStatus('onboarding')
+      }, 300)
+      return () => {
+        active = false
+        window.clearTimeout(timer)
       }
-    }, 350)
-    return () => window.clearTimeout(timer)
-  }, [status, isDemo, needsOnboardingParam, code, navigate, toast])
+    }
 
-  const handleCompleteOnboarding = (e: React.FormEvent) => {
+    if (code) {
+      const redirectUri = `${window.location.origin}/auth/google/callback`
+      authenticateWithGoogleCode(code, redirectUri)
+        .then((authData) => {
+          if (!active) return
+          dispatch(
+            setCredentials({
+              user: {
+                id: authData.user.id,
+                username: authData.user.username,
+                email: authData.user.email,
+                fullName: authData.user.fullName,
+                avatarUrl: authData.user.avatarUrl,
+                systemRole: authData.user.systemRole,
+              },
+              accessToken: authData.accessToken,
+            }),
+          )
+          if (!authData.user.onboardingCompleted) {
+            setStatus('onboarding')
+          } else {
+            toast.success('Đăng nhập Google thành công')
+            navigate('/workspace', { replace: true })
+          }
+        })
+        .catch((err) => {
+          if (!active) return
+          const parsed = extractApiError(err)
+          setErrorMessage(parsed.message)
+          setStatus('error')
+        })
+    }
+
+    return () => {
+      active = false
+    }
+  }, [status, isDemo, code, dispatch, navigate, toast])
+
+  const handleCompleteOnboarding = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitted(true)
+    setServerError(undefined)
     if (!usernameCheck.valid) return
+
     setSubmitting(true)
-    window.setTimeout(() => {
-      setSubmitting(false)
-      toast.success('Hoàn tất thiết lập @username', `Tài khoản @${usernameCheck.normalized} đã sẵn sàng.`)
+    if (isDemo && !code) {
+      window.setTimeout(() => {
+        setSubmitting(false)
+        toast.success('Hoàn tất thiết lập @username', `Tài khoản @${usernameCheck.normalized} đã sẵn sàng.`)
+        navigate('/workspace', { replace: true })
+      }, 250)
+      return
+    }
+
+    try {
+      const updated = await completeGoogleOnboarding(usernameCheck.normalized)
+      dispatch(
+        setCredentials({
+          user: {
+            id: updated.user.id,
+            username: updated.user.username,
+            email: updated.user.email,
+            fullName: updated.user.fullName,
+            avatarUrl: updated.user.avatarUrl,
+            systemRole: updated.user.systemRole,
+          },
+          accessToken: updated.accessToken,
+        }),
+      )
+      toast.success('Hoàn tất thiết lập @username', `Tài khoản @${updated.user.username} đã sẵn sàng.`)
       navigate('/workspace', { replace: true })
-    }, 250)
+    } catch (err) {
+      const parsed = extractApiError(err)
+      setServerError(parsed.fieldErrorMap.username ?? parsed.message)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -95,7 +172,10 @@ export function GoogleCallbackPage() {
                 value={username}
                 aria-invalid={Boolean(usernameError)}
                 aria-describedby={usernameError ? 'oauth-username-err' : undefined}
-                onChange={(e) => setUsername(e.target.value.toLowerCase())}
+                onChange={(e) => {
+                  setUsername(e.target.value.toLowerCase())
+                  if (serverError) setServerError(undefined)
+                }}
                 onBlur={() => setUsername((prev) => normalizeUsername(prev))}
                 placeholder="dinhthanh"
                 className={`w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#FFFDF8] border text-sm font-mono-code text-[#2C1E16] focus:outline-none focus:border-[#D97706] ${
@@ -123,9 +203,10 @@ export function GoogleCallbackPage() {
           <div className="p-4 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] flex items-start gap-3">
             <AlertOctagon className="w-5 h-5 text-[#B91C1C] shrink-0 mt-0.5" aria-hidden={true} />
             <p className="text-xs text-[#2C1E16] leading-relaxed">
-              {oauthError === 'access_denied'
-                ? 'Bạn đã hủy cấp quyền đăng nhập Google.'
-                : 'Thiếu mã xác thực Google hợp lệ hoặc phiên OAuth đã hết hạn.'}
+              {errorMessage ??
+                (oauthError === 'access_denied'
+                  ? 'Bạn đã hủy cấp quyền đăng nhập Google.'
+                  : 'Thiếu mã xác thực Google hợp lệ hoặc phiên OAuth đã hết hạn.')}
             </p>
           </div>
           <Link

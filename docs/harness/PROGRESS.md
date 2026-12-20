@@ -31,7 +31,7 @@
 - [x] **M1.2** Validation FE + BE đồng bộ cho `username`, `email`, `password` (strength rules, reserved names, unique check) — [Spec](../implemented/M1.2-sync-validation-username-email-password.md)
 - [x] **M1.3** Backend JWT Access Token (15m) + Refresh Token **lưu hash trong DB** + **Rotation** + **Token Family Reuse Detection** + HttpOnly Secure Cookie — [Spec](../implemented/M1.3-jwt-refresh-rotation-family-cookie.md)
 - [x] **M1.4** Backend endpoints: `register`, `login`, `refresh`, `logout`, `logout-all`, `me`, `sessions`, `forgot-password`, `reset-password`, `verify-email` — [Spec](../implemented/M1.4-auth-endpoints-session-reset-verify.md)
-- [ ] **M1.5** Google OAuth2 đăng ký / đăng nhập (Backend verify token, bảng `oauth_accounts`, onboarding chọn `@username`)
+- [x] **M1.5** Google OAuth2 đăng ký / đăng nhập (Backend verify token, bảng `oauth_accounts`, onboarding chọn `@username`) — [Spec](../implemented/M1.5-google-oauth2-onboarding.md)
 - [ ] **M1.6** Rate Limiting chống brute-force trên `/auth/**` & ghi `security_audit_logs`
 
 ---
