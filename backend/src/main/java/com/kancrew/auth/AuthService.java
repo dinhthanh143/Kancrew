@@ -1,5 +1,6 @@
 package com.kancrew.auth;
 
+import com.kancrew.admin.SecurityAuditService;
 import com.kancrew.auth.dto.ActiveSessionResponse;
 import com.kancrew.auth.dto.AuthTokenResponse;
 import com.kancrew.auth.dto.LoginRequest;
@@ -11,7 +12,9 @@ import com.kancrew.auth.validation.AuthValidationRules;
 import com.kancrew.auth.validation.AuthValidationService;
 import com.kancrew.common.exception.BadRequestException;
 import com.kancrew.common.exception.ResourceNotFoundException;
+import com.kancrew.common.exception.TooManyRequestsException;
 import com.kancrew.common.exception.UnauthorizedException;
+import com.kancrew.config.AuthRateLimitProperties;
 import com.kancrew.config.JwtProperties;
 import com.kancrew.project.InvitationStatus;
 import com.kancrew.project.ProjectInvitation;
@@ -27,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -46,6 +50,8 @@ public class AuthService {
     private final ProjectMemberRepository projectMemberRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtProperties jwtProperties;
+    private final AuthRateLimitProperties authRateLimitProperties;
+    private final SecurityAuditService securityAuditService;
 
     public AuthService(
             UserRepository userRepository,
@@ -56,7 +62,9 @@ public class AuthService {
             ProjectInvitationRepository projectInvitationRepository,
             ProjectMemberRepository projectMemberRepository,
             PasswordEncoder passwordEncoder,
-            JwtProperties jwtProperties
+            JwtProperties jwtProperties,
+            AuthRateLimitProperties authRateLimitProperties,
+            SecurityAuditService securityAuditService
     ) {
         this.userRepository = userRepository;
         this.authValidationService = authValidationService;
@@ -67,6 +75,8 @@ public class AuthService {
         this.projectMemberRepository = projectMemberRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtProperties = jwtProperties;
+        this.authRateLimitProperties = authRateLimitProperties;
+        this.securityAuditService = securityAuditService;
     }
 
     @Transactional
@@ -92,19 +102,91 @@ public class AuthService {
         acceptInviteIfValid(request.inviteToken(), savedUser);
 
         IssuedTokens tokens = refreshTokenService.issueSessionTokens(savedUser, userAgent, ipAddress);
+        securityAuditService.record(
+                savedUser.getId(),
+                "REGISTER_SUCCESS",
+                "USER",
+                savedUser.getId().toString(),
+                Map.of("username", savedUser.getUsername()),
+                ipAddress
+        );
         return toSessionResult(savedUser, tokens);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = {UnauthorizedException.class, TooManyRequestsException.class})
     public AuthSessionResult login(LoginRequest request, String userAgent, String ipAddress) {
-        User user = findByIdentifier(request.identifier())
-                .orElseThrow(() -> new UnauthorizedException("INVALID_CREDENTIALS", "Invalid credentials"));
+        Optional<User> userOpt = findByIdentifier(request.identifier());
+        if (userOpt.isEmpty()) {
+            securityAuditService.record(
+                    null,
+                    "LOGIN_FAILED",
+                    "AUTH_USER",
+                    null,
+                    Map.of("reason", "USER_NOT_FOUND"),
+                    ipAddress
+            );
+            throw new UnauthorizedException("INVALID_CREDENTIALS", "Invalid credentials");
+        }
+        User user = userOpt.get();
 
         if (user.getStatus() == UserStatus.SUSPENDED) {
+            securityAuditService.record(
+                    user.getId(),
+                    "LOGIN_BLOCKED_SUSPENDED",
+                    "USER",
+                    user.getId().toString(),
+                    Map.of(),
+                    ipAddress
+            );
             throw new UnauthorizedException("ACCOUNT_SUSPENDED", "Account is suspended");
         }
 
+        Instant now = Instant.now();
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) {
+            securityAuditService.record(
+                    user.getId(),
+                    "LOGIN_BLOCKED_LOCKOUT",
+                    "USER",
+                    user.getId().toString(),
+                    Map.of("lockedUntil", user.getLockedUntil().toString()),
+                    ipAddress
+            );
+            throw new TooManyRequestsException(
+                    "ACCOUNT_TEMPORARILY_LOCKED",
+                    "Account is temporarily locked due to too many failed login attempts. Please try again later."
+            );
+        }
+
         if (user.getPasswordHash() == null || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            int nextFailures = user.getFailedLoginAttempts() + 1;
+            user.setFailedLoginAttempts(nextFailures);
+            int maxAttempts = authRateLimitProperties.effectiveMaxFailedLogins();
+            if (nextFailures >= maxAttempts) {
+                Instant lockedUntil = now.plus(Duration.ofMinutes(authRateLimitProperties.effectiveLockoutMinutes()));
+                user.setLockedUntil(lockedUntil);
+                userRepository.save(user);
+                securityAuditService.record(
+                        user.getId(),
+                        "ACCOUNT_LOCKED_BRUTE_FORCE",
+                        "USER",
+                        user.getId().toString(),
+                        Map.of("failedAttempts", nextFailures, "lockedUntil", lockedUntil.toString()),
+                        ipAddress
+                );
+                throw new TooManyRequestsException(
+                        "ACCOUNT_TEMPORARILY_LOCKED",
+                        "Account is temporarily locked due to too many failed login attempts. Please try again later."
+                );
+            }
+            userRepository.save(user);
+            securityAuditService.record(
+                    user.getId(),
+                    "LOGIN_FAILED",
+                    "USER",
+                    user.getId().toString(),
+                    Map.of("failedAttempts", nextFailures, "reason", "INVALID_PASSWORD"),
+                    ipAddress
+            );
             throw new UnauthorizedException("INVALID_CREDENTIALS", "Invalid credentials");
         }
 
@@ -115,6 +197,14 @@ public class AuthService {
         }
 
         IssuedTokens tokens = refreshTokenService.issueSessionTokens(user, userAgent, ipAddress);
+        securityAuditService.record(
+                user.getId(),
+                "LOGIN_SUCCESS",
+                "USER",
+                user.getId().toString(),
+                Map.of(),
+                ipAddress
+        );
         return toSessionResult(user, tokens);
     }
 
@@ -134,6 +224,7 @@ public class AuthService {
     @Transactional
     public void logoutAll(UUID userId) {
         refreshTokenService.revokeAllForUser(userId, "LOGOUT_ALL");
+        securityAuditService.record(userId, "LOGOUT_ALL", "USER", userId.toString(), Map.of(), null);
     }
 
     @Transactional(readOnly = true)
@@ -164,6 +255,7 @@ public class AuthService {
     @Transactional
     public void revokeSession(UUID userId, UUID sessionId) {
         refreshTokenService.revokeSessionById(userId, sessionId);
+        securityAuditService.record(userId, "SESSION_REVOKED", "REFRESH_TOKEN", sessionId.toString(), Map.of(), null);
     }
 
     @Transactional
@@ -188,6 +280,14 @@ public class AuthService {
         resetToken.setExpiresAt(now.plus(PASSWORD_RESET_TTL));
         resetToken.setRequestedIp(truncate(ipAddress, 45));
         passwordResetTokenRepository.save(resetToken);
+        securityAuditService.record(
+                user.getId(),
+                "PASSWORD_RESET_REQUESTED",
+                "USER",
+                user.getId().toString(),
+                Map.of(),
+                truncate(ipAddress, 45)
+        );
         log.debug("Password reset token generated for userId={}", user.getId());
     }
 
@@ -212,6 +312,14 @@ public class AuthService {
         passwordResetTokenRepository.save(resetToken);
 
         refreshTokenService.revokeAllForUser(user.getId(), "PASSWORD_RESET");
+        securityAuditService.record(
+                user.getId(),
+                "PASSWORD_RESET_COMPLETED",
+                "USER",
+                user.getId().toString(),
+                Map.of(),
+                null
+        );
     }
 
     @Transactional

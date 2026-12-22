@@ -1,5 +1,6 @@
 package com.kancrew.auth;
 
+import com.kancrew.admin.SecurityAuditService;
 import com.kancrew.auth.dto.AuthTokenResponse;
 import com.kancrew.auth.dto.LoginRequest;
 import com.kancrew.auth.dto.RegisterRequest;
@@ -7,7 +8,9 @@ import com.kancrew.auth.dto.ResetPasswordRequest;
 import com.kancrew.auth.dto.VerifyEmailRequest;
 import com.kancrew.auth.validation.AuthValidationService;
 import com.kancrew.common.exception.BadRequestException;
+import com.kancrew.common.exception.TooManyRequestsException;
 import com.kancrew.common.exception.UnauthorizedException;
+import com.kancrew.config.AuthRateLimitProperties;
 import com.kancrew.config.JwtProperties;
 import com.kancrew.project.InvitationStatus;
 import com.kancrew.project.ProjectInvitation;
@@ -47,6 +50,7 @@ class AuthServiceTest {
     @Mock private EmailVerificationTokenRepository emailVerificationTokenRepository;
     @Mock private ProjectInvitationRepository projectInvitationRepository;
     @Mock private ProjectMemberRepository projectMemberRepository;
+    @Mock private SecurityAuditService securityAuditService;
 
     private PasswordEncoder passwordEncoder;
     private AuthService authService;
@@ -56,6 +60,9 @@ class AuthServiceTest {
         passwordEncoder = new BCryptPasswordEncoder(4); // Fast strength in unit test
         JwtProperties jwtProperties = new JwtProperties();
         jwtProperties.setAccessExpirationMs(900_000L);
+        AuthRateLimitProperties rateLimitProperties = new AuthRateLimitProperties();
+        rateLimitProperties.setMaxFailedLoginsBeforeLock(5);
+        rateLimitProperties.setLockoutMinutes(15);
         authService = new AuthService(
                 userRepository,
                 authValidationService,
@@ -65,7 +72,9 @@ class AuthServiceTest {
                 projectInvitationRepository,
                 projectMemberRepository,
                 passwordEncoder,
-                jwtProperties
+                jwtProperties,
+                rateLimitProperties,
+                securityAuditService
         );
     }
 
@@ -228,5 +237,57 @@ class AuthServiceTest {
         AuthTokenResponse body = result.response();
         assertThat(body.accessToken()).isEqualTo("new-jwt");
         assertThat(result.rawRefreshToken()).isEqualTo("new-raw");
+    }
+
+    @Test
+    void locksAccountAfterFiveFailedLoginsAndAuditsSecurityEvents() {
+        User user = new User();
+        user.setId(UUID.randomUUID());
+        user.setUsername("dinhthanh");
+        user.setEmail("thanh.dd@kancrew.vn");
+        user.setPasswordHash(passwordEncoder.encode("Password123!"));
+        user.setSystemRole(SystemRole.STANDARD_USER);
+        user.setStatus(UserStatus.ACTIVE);
+        user.setFailedLoginAttempts(0);
+
+        when(userRepository.findByUsername("dinhthanh")).thenReturn(Optional.of(user));
+
+        // Attempts 1..4 fail with INVALID_CREDENTIALS and increment counter
+        for (int attempt = 1; attempt <= 4; attempt++) {
+            assertThatThrownBy(() -> authService.login(new LoginRequest("@dinhthanh", "WrongPass!"), "Chrome", "10.0.0.9"))
+                    .isInstanceOf(UnauthorizedException.class)
+                    .satisfies(ex -> assertThat(((UnauthorizedException) ex).getCode()).isEqualTo("INVALID_CREDENTIALS"));
+            assertThat(user.getFailedLoginAttempts()).isEqualTo(attempt);
+            assertThat(user.getLockedUntil()).isNull();
+        }
+
+        // 5th attempt triggers temporary brute-force lockout
+        assertThatThrownBy(() -> authService.login(new LoginRequest("@dinhthanh", "WrongPass!"), "Chrome", "10.0.0.9"))
+                .isInstanceOf(TooManyRequestsException.class)
+                .satisfies(ex -> assertThat(((TooManyRequestsException) ex).getCode()).isEqualTo("ACCOUNT_TEMPORARILY_LOCKED"));
+        assertThat(user.getFailedLoginAttempts()).isEqualTo(5);
+        assertThat(user.getLockedUntil()).isAfter(Instant.now());
+
+        // Subsequent attempt even with correct password is blocked while locked
+        assertThatThrownBy(() -> authService.login(new LoginRequest("@dinhthanh", "Password123!"), "Chrome", "10.0.0.9"))
+                .isInstanceOf(TooManyRequestsException.class)
+                .satisfies(ex -> assertThat(((TooManyRequestsException) ex).getCode()).isEqualTo("ACCOUNT_TEMPORARILY_LOCKED"));
+
+        verify(securityAuditService).record(
+                eq(user.getId()),
+                eq("ACCOUNT_LOCKED_BRUTE_FORCE"),
+                eq("USER"),
+                eq(user.getId().toString()),
+                any(),
+                eq("10.0.0.9")
+        );
+        verify(securityAuditService).record(
+                eq(user.getId()),
+                eq("LOGIN_BLOCKED_LOCKOUT"),
+                eq("USER"),
+                eq(user.getId().toString()),
+                any(),
+                eq("10.0.0.9")
+        );
     }
 }

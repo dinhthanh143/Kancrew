@@ -4,7 +4,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.kancrew.common.ApiError;
 import com.kancrew.common.ApiResponse;
 import com.kancrew.common.TraceIdFilter;
+import com.kancrew.admin.SecurityAuditService;
+import com.kancrew.security.AuthRateLimitFilter;
+import com.kancrew.security.AuthRateLimiter;
 import com.kancrew.security.JwtAuthFilter;
+import org.springframework.beans.factory.ObjectProvider;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.MDC;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -28,7 +32,7 @@ import java.util.UUID;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-@EnableConfigurationProperties({JwtProperties.class, GoogleOAuthProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, GoogleOAuthProperties.class, AuthRateLimitProperties.class})
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;
@@ -45,7 +49,10 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            AuthRateLimitFilter authRateLimitFilter
+    ) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -73,7 +80,21 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(authRateLimitFilter, JwtAuthFilter.class)
                 .build();
+    }
+
+    @Bean
+    public AuthRateLimiter authRateLimiter(AuthRateLimitProperties properties) {
+        return new AuthRateLimiter(properties);
+    }
+
+    @Bean
+    public AuthRateLimitFilter authRateLimitFilter(
+            AuthRateLimiter authRateLimiter,
+            ObjectProvider<SecurityAuditService> securityAuditServiceProvider
+    ) {
+        return new AuthRateLimitFilter(authRateLimiter, securityAuditServiceProvider, objectMapper);
     }
 
     private void writeErrorResponse(
