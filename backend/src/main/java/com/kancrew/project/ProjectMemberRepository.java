@@ -16,6 +16,12 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
 
     Optional<ProjectMember> findByProjectIdAndUserId(UUID projectId, UUID userId);
 
+    List<ProjectMember> findByUserId(UUID userId);
+
+    List<ProjectMember> findByProjectIdOrderByJoinedAtAsc(UUID projectId);
+
+    long countByProjectId(UUID projectId);
+
     /**
      * Locks all member rows for a project in deterministic ID order (SELECT ... FOR UPDATE)
      * so concurrent owner demotions or removals serialize cleanly without deadlocks.
