@@ -41,7 +41,7 @@
 - [x] **M2.2** `LastOwnerGuard` với `SELECT ... FOR UPDATE` trong `@Transactional` — [Spec](../implemented/M2.2-last-owner-guard-for-update.md)
 - [x] **M2.3** Backend Project CRUD, Member Management, Invite Flow (`@username`/`email`/Crew Preset, token hash + TTL, anti-enumeration) — [Spec](../implemented/M2.3-project-crud-members-invitations.md)
 - [x] **M2.4** Backend `user_contacts` CRUD & Recent Collaborators — [Spec](../implemented/M2.4-user-contacts-recent-collaborators.md)
-- [ ] **M2.5** Nối API thật & Validation FE cho `WorkspaceDashboardPage`, `ContactsPage`, `InviteAcceptPage`, tab `Members`
+- [x] **M2.5** Nối API thật & Validation FE cho `WorkspaceDashboardPage`, `ContactsPage`, `InviteAcceptPage`, tab `Members` — [Spec](../implemented/M2.5-fe-workspace-contacts-invite-members.md)
 
 ---
 

@@ -1,33 +1,94 @@
-import React, { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Bell, Lock, Plus, Send, ShieldCheck, Sparkles, UserPlus, Webhook } from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, Bell, Lock, Plus, Send, ShieldCheck, Sparkles, Trash2, UserPlus, Webhook } from 'lucide-react'
 import { useDispatch, useSelector } from 'react-redux'
 import type { RootState } from '../../store'
 import { addWebhook, updateMemberRole } from '../../store/kancrewSlice'
-import type { ProjectRole, WebhookEvent, WebhookProvider } from '../../types/kancrew'
-import { Avatar, RoleBadge, WoodyButton } from '../../components/ui/WoodyPrimitives'
+import type { ProjectMember, ProjectRole, UserContact, WebhookEvent, WebhookProvider } from '../../types/kancrew'
+import { Avatar, RoleBadge, WoodyButton, WoodyModal } from '../../components/ui/WoodyPrimitives'
+import { useToast } from '../../components/ui/toastContext'
+import { extractApiError } from '../../lib/apiError'
+import { validateInviteIdentifier } from '../workspace/projectValidation'
+import {
+  fetchContacts,
+  fetchProjectInvitations,
+  fetchProjectMembers,
+  inviteCrewPresetApi,
+  inviteMemberApi,
+  leaveProjectApi,
+  removeProjectMemberApi,
+  revokeInvitationApi,
+  updateMemberRoleApi,
+  type ProjectInvitationSummaryDto,
+} from '../workspace/workspaceApi'
 
 export function ProjectSettingsPage() {
   const { projectId } = useParams<{ projectId: string }>()
+  const navigate = useNavigate()
   const dispatch = useDispatch()
+  const toast = useToast()
+  const currentUser = useSelector((s: RootState) => s.auth.user)
+  const accessToken = useSelector((s: RootState) => s.auth.accessToken)
   const project = useSelector((s: RootState) => s.kancrew.projects.find((p) => p.id === projectId))
-  const members = useSelector((s: RootState) =>
+  const mockMembers = useSelector((s: RootState) =>
     s.kancrew.members.filter((m) => m.projectId === projectId),
   )
-  const contacts = useSelector((s: RootState) => s.kancrew.contacts)
+  const mockContacts = useSelector((s: RootState) => s.kancrew.contacts)
   const webhooks = useSelector((s: RootState) =>
     s.kancrew.webhooks.filter((w) => w.projectId === projectId),
   )
 
+  const useLiveApi = Boolean(accessToken && accessToken !== 'draft-demo-jwt')
+
   const [tab, setTab] = useState<'MEMBERS' | 'WEBHOOKS' | 'AI'>('MEMBERS')
+  const [liveMembers, setLiveMembers] = useState<ProjectMember[] | null>(null)
+  const [liveContacts, setLiveContacts] = useState<UserContact[] | null>(null)
+  const [invitations, setInvitations] = useState<ProjectInvitationSummaryDto[]>([])
+
+  const members = useLiveApi ? (liveMembers ?? []) : mockMembers
+  const contacts = useLiveApi ? (liveContacts ?? []) : mockContacts
   const [inviteQuery, setInviteQuery] = useState('')
+  const [inviteError, setInviteError] = useState<string | null>(null)
   const [inviteRole, setInviteRole] = useState<ProjectRole>('MEMBER')
   const [inviteSentMsg, setInviteSentMsg] = useState('')
+  const [confirmRemove, setConfirmRemove] = useState<ProjectMember | null>(null)
 
   const [whName, setWhName] = useState('')
   const [whProvider, setWhProvider] = useState<WebhookProvider>('ZALO_BOT')
   const [whUrl, setWhUrl] = useState('')
   const [testResult, setTestResult] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!projectId || !useLiveApi) return
+    let active = true
+    Promise.all([
+      fetchProjectMembers(projectId),
+      fetchContacts(),
+      fetchProjectInvitations(projectId).catch(() => [] as ProjectInvitationSummaryDto[]),
+    ])
+      .then(([memberList, contactList, invList]) => {
+        if (!active) return
+        setLiveMembers(memberList)
+        setLiveContacts(contactList)
+        setInvitations(invList)
+      })
+      .catch((err) => {
+        if (!active) return
+        toast.error('Không thể tải dữ liệu thành viên', extractApiError(err).message)
+      })
+    return () => {
+      active = false
+    }
+  }, [projectId, useLiveApi, toast])
+
+  const crewPresetNames = useMemo(() => {
+    const source = useLiveApi ? (liveContacts ?? []) : mockContacts
+    const names = new Set<string>()
+    source.forEach((c) => {
+      if (c.groupName?.trim()) names.add(c.groupName.trim())
+    })
+    return Array.from(names)
+  }, [useLiveApi, liveContacts, mockContacts])
 
   if (!project) {
     return <div className="p-8 text-sm text-[#6B5848]">Không tìm thấy Project.</div>
@@ -35,18 +96,102 @@ export function ProjectSettingsPage() {
 
   const ownerCount = members.filter((m) => m.role === 'OWNER').length
 
-  const handleInviteSubmit = (e: React.FormEvent) => {
+  const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!inviteQuery.trim()) return
-    setInviteSentMsg(`Đã gửi lời mời tới ${inviteQuery} với vai trò ${inviteRole}.`)
-    setInviteQuery('')
+    const check = validateInviteIdentifier(inviteQuery)
+    if (!check.valid) {
+      setInviteError(check.error ?? 'Định danh không hợp lệ.')
+      return
+    }
+    setInviteError(null)
+
+    if (!useLiveApi) {
+      setInviteSentMsg(`Đã gửi lời mời tới ${check.normalized} với vai trò ${inviteRole}.`)
+      setInviteQuery('')
+      return
+    }
+
+    try {
+      const res = await inviteMemberApi(project.id, check.normalized, inviteRole)
+      setInviteSentMsg(res.message)
+      setInviteQuery('')
+      const updated = await fetchProjectInvitations(project.id).catch(() => invitations)
+      setInvitations(updated)
+    } catch (err) {
+      const parsed = extractApiError(err)
+      setInviteError(parsed.message)
+      toast.error('Gửi lời mời thất bại', parsed.message)
+    }
   }
 
-  const handleCrewPresetInvite = (groupName: string) => {
-    const groupMembers = contacts.filter((c) => c.groupName === groupName)
-    setInviteSentMsg(
-      `Đã gửi lời mời 1-click tới ${groupMembers.length} thành viên thuộc nhóm "${groupName}".`,
-    )
+  const handleCrewPresetInvite = async (groupName: string) => {
+    if (!useLiveApi) {
+      const groupMembers = contacts.filter((c) => c.groupName === groupName)
+      setInviteSentMsg(
+        `Đã gửi lời mời 1-click tới ${groupMembers.length} thành viên thuộc nhóm "${groupName}".`,
+      )
+      return
+    }
+    try {
+      const res = await inviteCrewPresetApi(project.id, groupName)
+      setInviteSentMsg(res.message)
+      const updated = await fetchProjectInvitations(project.id).catch(() => invitations)
+      setInvitations(updated)
+    } catch (err) {
+      toast.error('Không thể mời nhóm Crew Preset', extractApiError(err).message)
+    }
+  }
+
+  const handleRoleChange = async (member: ProjectMember, nextRole: ProjectRole) => {
+    if (!useLiveApi) {
+      dispatch(updateMemberRole({ memberId: member.id, role: nextRole }))
+      return
+    }
+    try {
+      const updated = await updateMemberRoleApi(project.id, member.userId, nextRole)
+      setLiveMembers((prev) => (prev ?? []).map((m) => (m.userId === member.userId ? updated : m)))
+      toast.success('Đã cập nhật vai trò', `@${member.username} → ${nextRole}`)
+    } catch (err) {
+      toast.error('Không thể đổi vai trò', extractApiError(err).message)
+    }
+  }
+
+  const handleConfirmRemove = async () => {
+    if (!confirmRemove) return
+    const target = confirmRemove
+    setConfirmRemove(null)
+    const isSelf = currentUser?.id === target.userId
+
+    if (!useLiveApi) {
+      setLiveMembers((prev) => (prev ?? []).filter((m) => m.id !== target.id))
+      if (isSelf) navigate('/workspace')
+      return
+    }
+    try {
+      if (isSelf) {
+        await leaveProjectApi(project.id)
+        toast.info('Đã rời khỏi project', project.name)
+        navigate('/workspace')
+      } else {
+        await removeProjectMemberApi(project.id, target.userId)
+        setLiveMembers((prev) => (prev ?? []).filter((m) => m.userId !== target.userId))
+        toast.info('Đã xóa thành viên', `@${target.username}`)
+      }
+    } catch (err) {
+      toast.error('Thao tác thất bại', extractApiError(err).message)
+    }
+  }
+
+  const handleRevokeInvite = async (invitationId: string) => {
+    try {
+      await revokeInvitationApi(project.id, invitationId)
+      setInvitations((prev) =>
+        prev.map((inv) => (inv.id === invitationId ? { ...inv, status: 'REVOKED' } : inv)),
+      )
+      toast.info('Đã thu hồi lời mời')
+    } catch (err) {
+      toast.error('Không thể thu hồi lời mời', extractApiError(err).message)
+    }
   }
 
   const handleAddWebhook = (e: React.FormEvent) => {
@@ -115,24 +260,36 @@ export function ProjectSettingsPage() {
           {/* Invite Box */}
           <div className="wood-panel rounded-xl p-5 space-y-4">
             <h2 className="text-sm font-bold text-[#2C1E16]">Mời thành viên mới (Anti-Enumeration)</h2>
-            <form onSubmit={handleInviteSubmit} className="flex flex-col sm:flex-row gap-2.5">
-              <input
-                type="text"
-                value={inviteQuery}
-                onChange={(e) => setInviteQuery(e.target.value)}
-                placeholder="Nhập chính xác @username hoặc email..."
-                className="flex-1 px-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm"
-              />
+            <form onSubmit={(e) => void handleInviteSubmit(e)} noValidate className="flex flex-col sm:flex-row gap-2.5">
+              <div className="flex-1">
+                <input
+                  type="text"
+                  value={inviteQuery}
+                  onChange={(e) => {
+                    setInviteQuery(e.target.value)
+                    if (inviteError) setInviteError(null)
+                  }}
+                  placeholder="Nhập chính xác @username hoặc email..."
+                  aria-label="Nhập chính xác @username hoặc email"
+                  aria-invalid={Boolean(inviteError)}
+                  className="w-full px-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm"
+                />
+                {inviteError && (
+                  <p role="alert" className="text-[11px] text-[#B91C1C] mt-1">
+                    {inviteError}
+                  </p>
+                )}
+              </div>
               <select
                 value={inviteRole}
                 onChange={(e) => setInviteRole(e.target.value as ProjectRole)}
-                className="px-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm"
+                className="px-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-sm h-fit"
               >
                 <option value="MEMBER">MEMBER</option>
                 <option value="VIEWER">VIEWER</option>
                 <option value="OWNER">OWNER</option>
               </select>
-              <WoodyButton type="submit" variant="primary">
+              <WoodyButton type="submit" variant="primary" className="h-fit">
                 Gửi lời mời
               </WoodyButton>
             </form>
@@ -140,13 +297,13 @@ export function ProjectSettingsPage() {
             {/* 1-click Crew Preset Invite */}
             <div className="pt-3 border-t border-[#E6DAC6] flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-[#6B5848]">Mời nhanh theo Crew Preset:</span>
-              {['Core Dev Crew', 'QA & Review'].map((grp) => (
+              {crewPresetNames.map((grp) => (
                 <WoodyButton
                   key={grp}
                   type="button"
                   size="sm"
                   variant="secondary"
-                  onClick={() => handleCrewPresetInvite(grp)}
+                  onClick={() => void handleCrewPresetInvite(grp)}
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   Mời {grp}
@@ -190,24 +347,26 @@ export function ProjectSettingsPage() {
                         aria-label={`Đổi vai trò của ${m.username}`}
                         disabled={isLastOwner}
                         value={m.role}
-                        onChange={(e) =>
-                          dispatch(
-                            updateMemberRole({
-                              memberId: m.id,
-                              role: e.target.value as ProjectRole,
-                            }),
-                          )
-                        }
+                        onChange={(e) => void handleRoleChange(m, e.target.value as ProjectRole)}
                         className="px-2 py-1 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-xs disabled:opacity-50"
                       >
                         <option value="OWNER">OWNER</option>
                         <option value="MEMBER">MEMBER</option>
                         <option value="VIEWER">VIEWER</option>
                       </select>
-                      {isLastOwner && (
-                        <span title="Không thể hạ quyền Owner cuối cùng">
+                      {isLastOwner ? (
+                        <span title="Không thể hạ quyền hoặc xóa Owner cuối cùng">
                           <Lock className="w-3.5 h-3.5 text-[#9A8674]" aria-hidden="true" />
                         </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemove(m)}
+                          aria-label={`Xóa ${m.username} khỏi project`}
+                          className="p-1 rounded hover:bg-[#FEE2E2] text-[#9A8674] hover:text-[#B91C1C] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       )}
                     </div>
                   </div>
@@ -215,6 +374,58 @@ export function ProjectSettingsPage() {
               })}
             </div>
           </div>
+
+          {invitations.length > 0 && (
+            <div className="wood-panel rounded-xl overflow-hidden">
+              <div className="px-5 py-3 bg-[#EFE6D5] border-b border-[#CBB697]">
+                <h3 className="text-sm font-bold text-[#2C1E16]">Lời mời đang theo dõi ({invitations.length})</h3>
+              </div>
+              <div className="divide-y divide-[#E6DAC6]">
+                {invitations.map((inv) => (
+                  <div key={inv.id} className="p-3.5 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-mono-code font-semibold text-[#2C1E16] truncate">
+                        {inv.targetUsername ? `@${inv.targetUsername} · ` : ''}
+                        {inv.targetEmail}
+                      </p>
+                      <p className="text-[#6B5848]">
+                        {inv.role} · {inv.status}
+                      </p>
+                    </div>
+                    {inv.status === 'PENDING' && (
+                      <WoodyButton size="sm" variant="secondary" onClick={() => void handleRevokeInvite(inv.id)}>
+                        Thu hồi
+                      </WoodyButton>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <WoodyModal
+            open={Boolean(confirmRemove)}
+            onClose={() => setConfirmRemove(null)}
+            title={
+              confirmRemove && currentUser?.id === confirmRemove.userId
+                ? 'Xác nhận rời khỏi Project'
+                : 'Xác nhận xóa thành viên'
+            }
+            subtitle={
+              confirmRemove
+                ? `Bạn chắc chắn muốn ${currentUser?.id === confirmRemove.userId ? 'rời khỏi project' : `xóa @${confirmRemove.username} khỏi project`}?`
+                : undefined
+            }
+          >
+            <div className="flex justify-end gap-2 pt-2">
+              <WoodyButton type="button" variant="secondary" onClick={() => setConfirmRemove(null)}>
+                Hủy
+              </WoodyButton>
+              <WoodyButton type="button" variant="danger" onClick={() => void handleConfirmRemove()}>
+                Xác nhận
+              </WoodyButton>
+            </div>
+          </WoodyModal>
         </div>
       )}
 
