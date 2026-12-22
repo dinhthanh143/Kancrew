@@ -29,4 +29,18 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT pm FROM ProjectMember pm WHERE pm.projectId = :projectId ORDER BY pm.id ASC")
     List<ProjectMember> findAllByProjectIdForUpdate(@Param("projectId") UUID projectId);
+
+    /**
+     * Returns [userId, sharedProjectCount] strictly for users sharing at least one project
+     * with the given user (Anti-Enumeration: never queries unrelated system users).
+     */
+    @Query("""
+            SELECT pm2.userId, COUNT(DISTINCT pm1.projectId)
+            FROM ProjectMember pm1
+            JOIN ProjectMember pm2 ON pm1.projectId = pm2.projectId
+            WHERE pm1.userId = :userId AND pm2.userId <> :userId
+            GROUP BY pm2.userId
+            ORDER BY COUNT(DISTINCT pm1.projectId) DESC
+            """)
+    List<Object[]> findRecentCollaboratorCounts(@Param("userId") UUID userId);
 }
