@@ -37,7 +37,7 @@
 ---
 
 ## M2 — Dual-Scope RBAC, Workspace, Contacts & Invitations
-- [ ] **M2.1** `ProjectAccessGuard` kiểm tra `project_members` trên mọi `/api/v1/projects/{projectId}/**` (chống IDOR)
+- [x] **M2.1** `ProjectAccessGuard` kiểm tra `project_members` trên mọi `/api/v1/projects/{projectId}/**` (chống IDOR) — [Spec](../implemented/M2.1-project-access-guard-anti-idor.md)
 - [ ] **M2.2** `LastOwnerGuard` với `SELECT ... FOR UPDATE` trong `@Transactional`
 - [ ] **M2.3** Backend Project CRUD, Member Management, Invite Flow (`@username`/`email`/Crew Preset, token hash + TTL, anti-enumeration)
 - [ ] **M2.4** Backend `user_contacts` CRUD & Recent Collaborators

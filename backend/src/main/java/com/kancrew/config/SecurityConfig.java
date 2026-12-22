@@ -8,6 +8,8 @@ import com.kancrew.admin.SecurityAuditService;
 import com.kancrew.security.AuthRateLimitFilter;
 import com.kancrew.security.AuthRateLimiter;
 import com.kancrew.security.JwtAuthFilter;
+import com.kancrew.security.ProjectAccessFilter;
+import com.kancrew.security.ProjectAccessGuard;
 import org.springframework.beans.factory.ObjectProvider;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.MDC;
@@ -51,8 +53,15 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            AuthRateLimitFilter authRateLimitFilter
+            AuthRateLimitFilter authRateLimitFilter,
+            ObjectProvider<ProjectAccessGuard> projectAccessGuardProvider,
+            ObjectProvider<SecurityAuditService> securityAuditServiceProvider
     ) throws Exception {
+        ProjectAccessFilter projectAccessFilter = new ProjectAccessFilter(
+                projectAccessGuardProvider,
+                securityAuditServiceProvider,
+                objectMapper
+        );
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -81,6 +90,7 @@ public class SecurityConfig {
                 )
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(authRateLimitFilter, JwtAuthFilter.class)
+                .addFilterAfter(projectAccessFilter, JwtAuthFilter.class)
                 .build();
     }
 
