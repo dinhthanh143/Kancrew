@@ -1,8 +1,17 @@
 import { useState } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { AlertOctagon, CalendarClock, CheckSquare, Clock, MessageSquare, Sparkles } from 'lucide-react'
-import type { Priority, TaskCard, User } from '../../types/kancrew'
+import {
+  AlertOctagon,
+  ArrowLeft,
+  ArrowRight,
+  CalendarClock,
+  CheckSquare,
+  Clock,
+  MessageSquare,
+  Sparkles,
+} from 'lucide-react'
+import type { Priority, TaskCard } from '../../types/kancrew'
 import { Avatar, PriorityBadge } from '../../components/ui/WoodyPrimitives'
 
 const priorityBarColors: Record<Priority, string> = {
@@ -12,18 +21,27 @@ const priorityBarColors: Record<Priority, string> = {
   LOW: 'bg-[#78716C]',
 }
 
+export interface CardAssigneeDisplay {
+  username: string
+  fullName: string
+}
+
 export function TaskCardItem({
   task,
   assignee,
   isDoneColumn,
   disabledDrag,
   onClick,
+  onMovePrevColumn,
+  onMoveNextColumn,
 }: {
   task: TaskCard
-  assignee?: User
+  assignee?: CardAssigneeDisplay
   isDoneColumn: boolean
   disabledDrag: boolean
   onClick: () => void
+  onMovePrevColumn?: () => void
+  onMoveNextColumn?: () => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: task.id,
@@ -62,7 +80,7 @@ export function TaskCardItem({
         }
       }}
       aria-label={`Mở thẻ ${task.taskKey}: ${task.title}`}
-      className={`relative rounded-lg overflow-hidden select-none cursor-pointer transition-all ${
+      className={`relative rounded-lg overflow-hidden select-none cursor-pointer transition-all focus-visible:outline-2 focus-visible:outline-[#D97706] ${
         task.isBlocked
           ? 'bg-[#FEF2F2] border border-[#FCA5A5] shadow-sm'
           : 'wood-card'
@@ -113,7 +131,7 @@ export function TaskCardItem({
           </p>
         )}
 
-        {/* Footer Metadata */}
+        {/* Footer Metadata + Accessible Keyboard Move Controls */}
         <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#6B5848]">
           <div className="flex items-center gap-2 flex-wrap">
             {task.dueDate && (
@@ -159,7 +177,41 @@ export function TaskCardItem({
             )}
           </div>
 
-          {assignee && <Avatar name={assignee.fullName} username={assignee.username} size="sm" />}
+          <div className="flex items-center gap-1 shrink-0">
+            {!disabledDrag && onMovePrevColumn && (
+              <button
+                type="button"
+                aria-label={`Chuyển ${task.taskKey} sang cột trước`}
+                title="Chuyển sang cột trước"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onMovePrevColumn()
+                }}
+                onKeyDown={(e) => e.stopPropagation()}
+                className="p-1 rounded bg-[#EFE6D5] hover:bg-[#DFD0B8] text-[#5D4037] border border-[#CBB697] cursor-pointer"
+              >
+                <ArrowLeft className="w-3 h-3" aria-hidden="true" />
+              </button>
+            )}
+            {!disabledDrag && onMoveNextColumn && (
+              <button
+                type="button"
+                aria-label={`Chuyển ${task.taskKey} sang cột tiếp theo`}
+                title="Chuyển sang cột tiếp theo"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onMoveNextColumn()
+                }}
+                onKeyDown={(e) => e.stopPropagation()}
+                className="p-1 rounded bg-[#EFE6D5] hover:bg-[#DFD0B8] text-[#5D4037] border border-[#CBB697] cursor-pointer"
+              >
+                <ArrowRight className="w-3 h-3" aria-hidden="true" />
+              </button>
+            )}
+            {assignee && <Avatar name={assignee.fullName} username={assignee.username} size="sm" />}
+          </div>
         </div>
       </div>
     </div>

@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   DndContext,
+  KeyboardSensor,
   PointerSensor,
   closestCorners,
   useDroppable,
@@ -9,7 +10,11 @@ import {
   useSensors,
   type DragEndEvent,
 } from '@dnd-kit/core'
-import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
 import {
   AlertTriangle,
   BarChart3,
@@ -17,6 +22,7 @@ import {
   FileSpreadsheet,
   Lock,
   Plus,
+  RotateCcw,
   Search,
   Settings,
   Sparkles,
@@ -25,34 +31,56 @@ import {
 import { useDispatch, useSelector } from 'react-redux'
 import type { RootState } from '../../store'
 import { addColumn, addTask, moveTask } from '../../store/kancrewSlice'
-import type { KanbanColumn, Priority, TaskCard } from '../../types/kancrew'
+import type { KanbanColumn, Priority, Project, ProjectMember, TaskCard } from '../../types/kancrew'
 import { RoleBadge, WoodyButton, WoodyModal } from '../../components/ui/WoodyPrimitives'
-import { TaskCardItem } from './TaskCardItem'
-import { CardDetailModal } from './CardDetailModal'
+import { BoardSkeleton } from '../../components/ui/LoadingAndEmpty'
+import { useToast } from '../../components/ui/toastContext'
+import { extractApiError } from '../../lib/apiError'
+import { fetchProjectMembers } from '../workspace/workspaceApi'
+import { TaskCardItem, type CardAssigneeDisplay } from './TaskCardItem'
+import { CardDetailModal, type ModalAssigneeOption } from './CardDetailModal'
 import { AiBreakdownModal } from './AiBreakdownModal'
 import { WeeklyReportModal } from './WeeklyReportModal'
 import { FlowMetricsModal } from './FlowMetricsModal'
 import { ImportBoardModal } from './ImportBoardModal'
+import { applyOptimisticTaskMove } from './boardOptimistic'
+import {
+  createColumnApi,
+  createTaskApi,
+  fetchColumnsApi,
+  fetchProjectDetailApi,
+  fetchTasksApi,
+  moveTaskApi,
+} from './boardApi'
 
 function DroppableColumn({
   column,
+  columnIndex,
+  allColumns,
   tasks,
-  users,
+  assigneeLookup,
   canEdit,
   onSelectTask,
   onQuickAddTask,
+  onMoveTask,
 }: {
   column: KanbanColumn
+  columnIndex: number
+  allColumns: KanbanColumn[]
   tasks: TaskCard[]
-  users: RootState['kancrew']['users']
+  assigneeLookup: Map<string, CardAssigneeDisplay>
   canEdit: boolean
   onSelectTask: (task: TaskCard) => void
   onQuickAddTask: (columnId: string) => void
+  onMoveTask: (taskId: string, targetColumnId: string) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: column.id })
   const count = tasks.length
   const isAtWip = column.wipLimit !== null && count === column.wipLimit
   const isOverWip = column.wipLimit !== null && count > column.wipLimit
+
+  const prevCol = columnIndex > 0 ? allColumns[columnIndex - 1] : null
+  const nextCol = columnIndex < allColumns.length - 1 ? allColumns[columnIndex + 1] : null
 
   return (
     <div
@@ -101,10 +129,12 @@ function DroppableColumn({
             <TaskCardItem
               key={task.id}
               task={task}
-              assignee={users.find((u) => u.id === task.assigneeId)}
+              assignee={task.assigneeId ? assigneeLookup.get(task.assigneeId) : undefined}
               isDoneColumn={column.isDoneColumn}
               disabledDrag={!canEdit}
               onClick={() => onSelectTask(task)}
+              onMovePrevColumn={prevCol ? () => onMoveTask(task.id, prevCol.id) : undefined}
+              onMoveNextColumn={nextCol ? () => onMoveTask(task.id, nextCol.id) : undefined}
             />
           ))}
         </SortableContext>
@@ -129,42 +159,139 @@ function DroppableColumn({
 
 export function KanbanBoardPage() {
   const { projectId } = useParams<{ projectId: string }>()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const dispatch = useDispatch()
+  const toast = useToast()
 
   const user = useSelector((s: RootState) => s.auth.user)
-  const users = useSelector((s: RootState) => s.kancrew.users)
-  const projects = useSelector((s: RootState) => s.kancrew.projects)
-  const members = useSelector((s: RootState) => s.kancrew.members)
-  const allColumns = useSelector((s: RootState) => s.kancrew.columns)
-  const allTasks = useSelector((s: RootState) => s.kancrew.tasks)
+  const accessToken = useSelector((s: RootState) => s.auth.accessToken)
+  const mockUsers = useSelector((s: RootState) => s.kancrew.users)
+  const mockProjects = useSelector((s: RootState) => s.kancrew.projects)
+  const mockMembers = useSelector((s: RootState) => s.kancrew.members)
+  const mockColumns = useSelector((s: RootState) => s.kancrew.columns)
+  const mockTasks = useSelector((s: RootState) => s.kancrew.tasks)
 
-  const project = projects.find((p) => p.id === projectId) ?? projects[0]
-  const columns = useMemo(
-    () =>
-      allColumns
-        .filter((c) => c.projectId === project?.id)
-        .sort((a, b) => a.position - b.position),
-    [allColumns, project?.id],
-  )
+  const useLiveApi = Boolean(accessToken && accessToken !== 'draft-demo-jwt' && projectId)
 
-  // Determine effective project role from members list (supports Demo Role Switcher!)
-  const memberRecord = members.find(
+  const [liveProject, setLiveProject] = useState<Project | null>(null)
+  const [liveColumns, setLiveColumns] = useState<KanbanColumn[] | null>(null)
+  const [liveTasks, setLiveTasks] = useState<TaskCard[] | null>(null)
+  const [liveMembers, setLiveMembers] = useState<ProjectMember[] | null>(null)
+  const [loading, setLoading] = useState(useLiveApi)
+
+  useEffect(() => {
+    if (!useLiveApi || !projectId) return
+    let active = true
+    Promise.all([
+      fetchProjectDetailApi(projectId),
+      fetchColumnsApi(projectId),
+      fetchTasksApi(projectId),
+      fetchProjectMembers(projectId),
+    ])
+      .then(([proj, cols, tasks, mbrs]) => {
+        if (!active) return
+        setLiveProject(proj)
+        setLiveColumns(cols)
+        setLiveTasks(tasks)
+        setLiveMembers(mbrs)
+      })
+      .catch((err) => {
+        if (!active) return
+        toast.error('Không thể tải bảng Kanban', extractApiError(err).message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [useLiveApi, projectId, toast])
+
+  const project = useLiveApi
+    ? liveProject
+    : (mockProjects.find((p) => p.id === projectId) ?? mockProjects[0])
+
+  const columns = useMemo(() => {
+    const rawCols = useLiveApi
+      ? (liveColumns ?? [])
+      : mockColumns.filter((c) => c.projectId === project?.id)
+    return [...rawCols].sort((a, b) => a.position - b.position)
+  }, [useLiveApi, liveColumns, mockColumns, project?.id])
+
+  const allProjectTasks = useMemo(() => {
+    if (useLiveApi) return liveTasks ?? []
+    return mockTasks.filter((t) => t.projectId === project?.id)
+  }, [useLiveApi, liveTasks, mockTasks, project?.id])
+
+  const memberRecord = mockMembers.find(
     (m) => m.projectId === project?.id && m.userId === user?.id,
   )
-  const effectiveRole = memberRecord?.role ?? project?.myRole ?? 'VIEWER'
+  const effectiveRole = useLiveApi
+    ? (project?.myRole ?? 'VIEWER')
+    : (memberRecord?.role ?? project?.myRole ?? 'VIEWER')
   const canEdit = effectiveRole === 'OWNER' || effectiveRole === 'MEMBER'
   const canRunAi =
     effectiveRole === 'OWNER' || (effectiveRole === 'MEMBER' && Boolean(project?.allowMemberAi))
 
-  // Filters
-  const [searchText, setSearchText] = useState('')
-  const [filterUsername, setFilterUsername] = useState('')
-  const [filterPriority, setFilterPriority] = useState<string>('')
-  const [onlyBlocked, setOnlyBlocked] = useState(false)
+  // URL Query Filter Sync (no duplicate state!)
+  const searchText = searchParams.get('q') ?? ''
+  const filterUsername = searchParams.get('assignee') ?? ''
+  const filterPriority = searchParams.get('priority') ?? ''
+  const onlyBlocked = searchParams.get('blocked') === '1'
+  const hasActiveFilters = Boolean(searchText || filterUsername || filterPriority || onlyBlocked)
+
+  const updateFilterParam = (key: string, value: string | null) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (!value) {
+          next.delete(key)
+        } else {
+          next.set(key, value)
+        }
+        return next
+      },
+      { replace: true },
+    )
+  }
+
+  const clearAllFilters = () => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        next.delete('q')
+        next.delete('assignee')
+        next.delete('priority')
+        next.delete('blocked')
+        return next
+      },
+      { replace: true },
+    )
+  }
+
+  const assigneeOptions: ModalAssigneeOption[] = useMemo(() => {
+    if (useLiveApi && liveMembers) {
+      return liveMembers.map((m) => ({
+        userId: m.userId,
+        username: m.username,
+        fullName: m.fullName,
+      }))
+    }
+    return mockUsers
+      .filter((u) => u.systemRole !== 'SYSTEM_ADMIN')
+      .map((u) => ({ userId: u.id, username: u.username, fullName: u.fullName }))
+  }, [useLiveApi, liveMembers, mockUsers])
+
+  const assigneeLookup = useMemo(() => {
+    const map = new Map<string, CardAssigneeDisplay>()
+    assigneeOptions.forEach((opt) => {
+      map.set(opt.userId, { username: opt.username, fullName: opt.fullName })
+    })
+    return map
+  }, [assigneeOptions])
 
   // Modals
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(searchParams.get('task'))
   const [aiBreakdownOpen, setAiBreakdownOpen] = useState(false)
   const [weeklyReportOpen, setWeeklyReportOpen] = useState(false)
   const [metricsOpen, setMetricsOpen] = useState(false)
@@ -176,29 +303,62 @@ export function KanbanBoardPage() {
   const [newColName, setNewColName] = useState('')
   const [newColWip, setNewColWip] = useState('')
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
 
   const filteredTasks = useMemo(() => {
-    return allTasks
-      .filter((t) => t.projectId === project?.id)
-      .filter((t) => {
-        if (searchText.trim()) {
-          const q = searchText.toLowerCase()
-          if (!t.title.toLowerCase().includes(q) && !t.taskKey.toLowerCase().includes(q)) {
-            return false
-          }
+    return allProjectTasks.filter((t) => {
+      if (searchText.trim()) {
+        const q = searchText.toLowerCase()
+        if (!t.title.toLowerCase().includes(q) && !t.taskKey.toLowerCase().includes(q)) {
+          return false
         }
-        if (filterUsername) {
-          const assignee = users.find((u) => u.id === t.assigneeId)
-          if (assignee?.username !== filterUsername) return false
-        }
-        if (filterPriority && t.priority !== filterPriority) return false
-        if (onlyBlocked && !t.isBlocked) return false
-        return true
-      })
-  }, [allTasks, project?.id, searchText, filterUsername, filterPriority, onlyBlocked, users])
+      }
+      if (filterUsername) {
+        const assignee = t.assigneeId ? assigneeLookup.get(t.assigneeId) : undefined
+        if (assignee?.username !== filterUsername) return false
+      }
+      if (filterPriority && t.priority !== filterPriority) return false
+      if (onlyBlocked && !t.isBlocked) return false
+      return true
+    })
+  }, [allProjectTasks, searchText, filterUsername, filterPriority, onlyBlocked, assigneeLookup])
 
-  const selectedTask = allTasks.find((t) => t.id === selectedTaskId) ?? null
+  const selectedTask = allProjectTasks.find((t) => t.id === selectedTaskId) ?? null
+
+  const performOptimisticMove = async (
+    taskId: string,
+    targetColumnId: string,
+    targetPosition?: number,
+  ) => {
+    if (!canEdit || !project) return
+    if (!useLiveApi) {
+      dispatch(moveTask({ taskId, targetColumnId, newPosition: targetPosition }))
+      return
+    }
+
+    const previousSnapshot = liveTasks ?? []
+    setLiveTasks((prev) =>
+      applyOptimisticTaskMove(prev ?? [], columns, taskId, targetColumnId, targetPosition),
+    )
+
+    try {
+      const serverUpdated = await moveTaskApi(project.id, taskId, targetColumnId, targetPosition)
+      setLiveTasks((prev) =>
+        (prev ?? []).map((t) =>
+          t.id === serverUpdated.id
+            ? { ...serverUpdated, subtasks: t.subtasks, comments: t.comments }
+            : t,
+        ),
+      )
+    } catch (err) {
+      // Rollback optimistic update cleanly on API error
+      setLiveTasks(previousSnapshot)
+      toast.error('Di chuyển thẻ thất bại — đã hoàn tác', extractApiError(err).message)
+    }
+  }
 
   const handleDragEnd = (event: DragEndEvent) => {
     if (!canEdit) return
@@ -209,45 +369,92 @@ export function KanbanBoardPage() {
 
     const isOverColumn = columns.some((c) => c.id === overId)
     if (isOverColumn) {
-      dispatch(moveTask({ taskId: activeId, targetColumnId: overId }))
+      void performOptimisticMove(activeId, overId)
       return
     }
 
-    const overTask = allTasks.find((t) => t.id === overId)
-    if (overTask) {
-      dispatch(moveTask({ taskId: activeId, targetColumnId: overTask.columnId }))
+    const overTask = allProjectTasks.find((t) => t.id === overId)
+    if (overTask && overTask.id !== activeId) {
+      void performOptimisticMove(activeId, overTask.columnId, overTask.position)
     }
   }
 
-  const handleCreateTask = (e: React.FormEvent) => {
+  const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newTaskTitle.trim() || !addTaskColId || !project) return
-    dispatch(
-      addTask({
-        projectId: project.id,
+
+    if (!useLiveApi) {
+      dispatch(
+        addTask({
+          projectId: project.id,
+          columnId: addTaskColId,
+          title: newTaskTitle.trim(),
+          priority: newTaskPriority,
+          assigneeId: user?.id ?? null,
+        }),
+      )
+      setNewTaskTitle('')
+      setAddTaskColId(null)
+      return
+    }
+
+    try {
+      const created = await createTaskApi(project.id, {
         columnId: addTaskColId,
         title: newTaskTitle.trim(),
         priority: newTaskPriority,
         assigneeId: user?.id ?? null,
-      }),
-    )
-    setNewTaskTitle('')
-    setAddTaskColId(null)
+      })
+      setLiveTasks((prev) => [...(prev ?? []), created])
+      setNewTaskTitle('')
+      setAddTaskColId(null)
+      toast.success('Đã tạo thẻ mới', `${created.taskKey}: ${created.title}`)
+    } catch (err) {
+      toast.error('Không thể tạo thẻ mới', extractApiError(err).message)
+    }
   }
 
-  const handleCreateColumn = (e: React.FormEvent) => {
+  const handleCreateColumn = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newColName.trim() || !project) return
-    dispatch(
-      addColumn({
-        projectId: project.id,
+    const wip = newColWip ? Number(newColWip) : null
+
+    if (!useLiveApi) {
+      dispatch(
+        addColumn({
+          projectId: project.id,
+          name: newColName.trim(),
+          wipLimit: wip,
+        }),
+      )
+      setNewColName('')
+      setNewColWip('')
+      setAddColOpen(false)
+      return
+    }
+
+    try {
+      const created = await createColumnApi(project.id, {
         name: newColName.trim(),
-        wipLimit: newColWip ? Number(newColWip) : null,
-      }),
+        wipLimit: wip,
+        isDoneColumn: false,
+      })
+      setLiveColumns((prev) => [...(prev ?? []), created])
+      setNewColName('')
+      setNewColWip('')
+      setAddColOpen(false)
+      toast.success('Đã thêm cột mới', created.name)
+    } catch (err) {
+      toast.error('Không thể thêm cột', extractApiError(err).message)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="p-5">
+        <BoardSkeleton />
+      </div>
     )
-    setNewColName('')
-    setNewColWip('')
-    setAddColOpen(false)
   }
 
   if (!project) return null
@@ -304,14 +511,15 @@ export function KanbanBoardPage() {
         </div>
       </div>
 
-      {/* Search & Filter Bar */}
+      {/* Search & Filter Bar (URL Query Synced) */}
       <div className="px-5 py-2.5 bg-[#DFD0B8]/45 border-b border-[#CBB697] flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[200px] max-w-xs">
           <Search className="w-3.5 h-3.5 text-[#6B5848] absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
           <input
             type="text"
+            aria-label="Tìm kiếm thẻ theo mã hoặc tiêu đề"
             value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
+            onChange={(e) => updateFilterParam('q', e.target.value || null)}
             placeholder="Tìm theo mã KC-01 hoặc tiêu đề..."
             className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-xs focus:outline-none focus:border-[#D97706]"
           />
@@ -320,23 +528,21 @@ export function KanbanBoardPage() {
         <select
           aria-label="Lọc theo thành viên"
           value={filterUsername}
-          onChange={(e) => setFilterUsername(e.target.value)}
+          onChange={(e) => updateFilterParam('assignee', e.target.value || null)}
           className="px-2.5 py-1.5 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-xs"
         >
           <option value="">Tất cả @username</option>
-          {users
-            .filter((u) => u.systemRole !== 'SYSTEM_ADMIN')
-            .map((u) => (
-              <option key={u.id} value={u.username}>
-                @{u.username}
-              </option>
-            ))}
+          {assigneeOptions.map((u) => (
+            <option key={u.userId} value={u.username}>
+              @{u.username}
+            </option>
+          ))}
         </select>
 
         <select
           aria-label="Lọc theo độ ưu tiên"
           value={filterPriority}
-          onChange={(e) => setFilterPriority(e.target.value)}
+          onChange={(e) => updateFilterParam('priority', e.target.value || null)}
           className="px-2.5 py-1.5 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-xs"
         >
           <option value="">Mọi độ ưu tiên</option>
@@ -350,18 +556,29 @@ export function KanbanBoardPage() {
           <input
             type="checkbox"
             checked={onlyBlocked}
-            onChange={(e) => setOnlyBlocked(e.target.checked)}
+            onChange={(e) => updateFilterParam('blocked', e.target.checked ? '1' : null)}
             className="accent-[#B91C1C]"
           />
           Chỉ xem Blocked
         </label>
+
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={clearAllFilters}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EFE6D5] hover:bg-[#DFD0B8] border border-[#CBB697] text-xs font-medium text-[#5D4037] cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" aria-hidden="true" />
+            Xóa bộ lọc
+          </button>
+        )}
       </div>
 
       {/* Horizontal Kanban Canvas */}
       <div className="flex-1 overflow-x-auto overflow-y-hidden p-5 wood-scroll">
         <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
           <div className="flex items-start gap-4 h-full">
-            {columns.map((col) => {
+            {columns.map((col, idx) => {
               const colTasks = filteredTasks
                 .filter((t) => t.columnId === col.id)
                 .sort((a, b) => a.position - b.position)
@@ -369,11 +586,14 @@ export function KanbanBoardPage() {
                 <DroppableColumn
                   key={col.id}
                   column={col}
+                  columnIndex={idx}
+                  allColumns={columns}
                   tasks={colTasks}
-                  users={users}
+                  assigneeLookup={assigneeLookup}
                   canEdit={canEdit}
                   onSelectTask={(t) => setSelectedTaskId(t.id)}
                   onQuickAddTask={(colId) => setAddTaskColId(colId)}
+                  onMoveTask={(tId, targetColId) => void performOptimisticMove(tId, targetColId)}
                 />
               )
             })}
@@ -394,8 +614,16 @@ export function KanbanBoardPage() {
 
       {/* Modals */}
       <CardDetailModal
+        key={selectedTask?.id ?? 'closed'}
         task={selectedTask}
+        projectColumns={columns}
+        assigneeOptions={assigneeOptions}
         canEdit={canEdit}
+        useLiveApi={useLiveApi}
+        onTaskUpdated={(updated) => {
+          setLiveTasks((prev) => (prev ?? []).map((t) => (t.id === updated.id ? updated : t)))
+        }}
+        onMoveColumn={(tId, targetColId) => void performOptimisticMove(tId, targetColId)}
         onClose={() => setSelectedTaskId(null)}
       />
       <AiBreakdownModal
@@ -423,7 +651,7 @@ export function KanbanBoardPage() {
         title="Tạo thẻ Task mới"
         maxWidth="max-w-md"
       >
-        <form onSubmit={handleCreateTask} className="space-y-4">
+        <form onSubmit={(e) => void handleCreateTask(e)} className="space-y-4">
           <div>
             <label htmlFor="new-task-title" className="block text-xs font-semibold text-[#2C1E16] mb-1">
               Tiêu đề công việc
@@ -432,6 +660,7 @@ export function KanbanBoardPage() {
               id="new-task-title"
               type="text"
               required
+              maxLength={255}
               autoFocus
               value={newTaskTitle}
               onChange={(e) => setNewTaskTitle(e.target.value)}
@@ -473,7 +702,7 @@ export function KanbanBoardPage() {
         title="Thêm cột Kanban mới"
         maxWidth="max-w-sm"
       >
-        <form onSubmit={handleCreateColumn} className="space-y-4">
+        <form onSubmit={(e) => void handleCreateColumn(e)} className="space-y-4">
           <div>
             <label htmlFor="new-col-name" className="block text-xs font-semibold text-[#2C1E16] mb-1">
               Tên cột
@@ -482,6 +711,7 @@ export function KanbanBoardPage() {
               id="new-col-name"
               type="text"
               required
+              maxLength={80}
               value={newColName}
               onChange={(e) => setNewColName(e.target.value)}
               placeholder="VD: QA Testing"
