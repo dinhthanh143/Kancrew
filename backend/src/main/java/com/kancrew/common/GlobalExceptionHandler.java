@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.ArrayList;
@@ -90,6 +91,16 @@ public class GlobalExceptionHandler {
                 "MISSING_PARAMETER",
                 "Missing required parameter: " + ex.getParameterName(),
                 List.of()
+        );
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingPart(MissingServletRequestPartException ex) {
+        return errorResponse(
+                HttpStatus.BAD_REQUEST,
+                "MISSING_UPLOAD_PART",
+                "Missing required multipart part: " + ex.getRequestPartName(),
+                List.of(new FieldErrorDetail(ex.getRequestPartName(), "Required file part is missing", "Required"))
         );
     }
 

@@ -1,0 +1,12 @@
+package com.kancrew.board.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+public record ImportSubtaskItem(
+        @NotBlank(message = "Subtask title must not be blank")
+        @Size(max = 255, message = "Subtask title must not exceed 255 characters")
+        String title,
+        boolean completed
+) {
+}
