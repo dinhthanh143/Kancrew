@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -43,6 +44,7 @@ class TaskServiceTest {
     @Mock private ProjectMemberRepository projectMemberRepository;
     @Mock private UserRepository userRepository;
     @Mock private ProjectAccessGuard projectAccessGuard;
+    @Mock private ObjectProvider<ActivityLogService> activityLogServiceProvider;
 
     private TaskService taskService;
 
@@ -54,7 +56,8 @@ class TaskServiceTest {
                 projectRepository,
                 projectMemberRepository,
                 userRepository,
-                projectAccessGuard
+                projectAccessGuard,
+                activityLogServiceProvider
         );
     }
 

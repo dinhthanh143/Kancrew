@@ -13,7 +13,11 @@ import com.kancrew.common.exception.ResourceNotFoundException;
 import com.kancrew.project.Project;
 import com.kancrew.project.ProjectMemberRepository;
 import com.kancrew.project.ProjectRepository;
+import com.kancrew.security.AuthenticatedUser;
 import com.kancrew.security.ProjectAccessGuard;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +46,7 @@ public class TaskService {
     private final ProjectMemberRepository projectMemberRepository;
     private final UserRepository userRepository;
     private final ProjectAccessGuard projectAccessGuard;
+    private final ObjectProvider<ActivityLogService> activityLogServiceProvider;
 
     public TaskService(
             TaskRepository taskRepository,
@@ -49,7 +54,8 @@ public class TaskService {
             ProjectRepository projectRepository,
             ProjectMemberRepository projectMemberRepository,
             UserRepository userRepository,
-            ProjectAccessGuard projectAccessGuard
+            ProjectAccessGuard projectAccessGuard,
+            ObjectProvider<ActivityLogService> activityLogServiceProvider
     ) {
         this.taskRepository = taskRepository;
         this.boardColumnRepository = boardColumnRepository;
@@ -57,6 +63,7 @@ public class TaskService {
         this.projectMemberRepository = projectMemberRepository;
         this.userRepository = userRepository;
         this.projectAccessGuard = projectAccessGuard;
+        this.activityLogServiceProvider = activityLogServiceProvider;
     }
 
     @Transactional(readOnly = true)
@@ -131,6 +138,13 @@ public class TaskService {
         task.setCompletedAt(column.isDoneColumn() ? now : null);
 
         Task saved = taskRepository.save(task);
+        recordActivity(
+                projectId,
+                saved.getId(),
+                saved.isCreatedByAi() ? ActivityActorType.AI : ActivityActorType.USER,
+                "TASK_CREATED",
+                Map.of("taskKey", saved.getTaskKey(), "title", saved.getTitle())
+        );
         Map<UUID, User> users = loadAssignees(List.of(saved));
         return TaskResponse.from(saved, resolveAssignee(users, saved));
     }
@@ -164,7 +178,8 @@ public class TaskService {
             task.setEstimateHours(request.estimateHours());
         }
 
-        boolean nextBlocked = request.isBlocked() != null ? request.isBlocked() : task.isBlocked();
+        boolean wasBlocked = task.isBlocked();
+        boolean nextBlocked = request.isBlocked() != null ? request.isBlocked() : wasBlocked;
         String candidateReason = Boolean.TRUE.equals(request.clearBlockedReason())
                 ? null
                 : (request.blockedReason() != null ? request.blockedReason() : task.getBlockedReason());
@@ -173,6 +188,16 @@ public class TaskService {
         task.setBlockedReason(validatedReason);
 
         Task saved = taskRepository.save(task);
+        if (!wasBlocked && nextBlocked) {
+            recordActivity(projectId, saved.getId(), ActivityActorType.USER, "TASK_BLOCKED",
+                    Map.of("taskKey", saved.getTaskKey(), "reason", validatedReason));
+        } else if (wasBlocked && !nextBlocked) {
+            recordActivity(projectId, saved.getId(), ActivityActorType.USER, "TASK_UNBLOCKED",
+                    Map.of("taskKey", saved.getTaskKey()));
+        } else if (request.assigneeId() != null || Boolean.TRUE.equals(request.clearAssignee())) {
+            recordActivity(projectId, saved.getId(), ActivityActorType.USER, "TASK_ASSIGNED",
+                    Map.of("taskKey", saved.getTaskKey()));
+        }
         Map<UUID, User> users = loadAssignees(List.of(saved));
         return TaskResponse.from(saved, resolveAssignee(users, saved));
     }
@@ -222,6 +247,8 @@ public class TaskService {
                 taskRepository.saveAll(sourceTasks);
             }
             taskRepository.saveAll(destTasks);
+            recordActivity(projectId, task.getId(), ActivityActorType.USER, "TASK_MOVED",
+                    Map.of("taskKey", task.getTaskKey(), "toColumn", targetColumn.getName(), "done", targetColumn.isDoneColumn()));
         }
 
         Map<UUID, User> users = loadAssignees(List.of(task));
@@ -314,6 +341,25 @@ public class TaskService {
         for (int i = 0; i < tasks.size(); i++) {
             tasks.get(i).setPosition(i);
         }
+    }
+
+    private void recordActivity(
+            UUID projectId,
+            UUID taskId,
+            ActivityActorType actorType,
+            String action,
+            Map<String, Object> details
+    ) {
+        ActivityLogService service = activityLogServiceProvider != null ? activityLogServiceProvider.getIfAvailable() : null;
+        if (service == null) {
+            return;
+        }
+        UUID actorUserId = null;
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof AuthenticatedUser user) {
+            actorUserId = user.userId();
+        }
+        service.record(projectId, taskId, actorUserId, actorType, action, details);
     }
 
     private User resolveAssignee(Map<UUID, User> users, Task task) {
