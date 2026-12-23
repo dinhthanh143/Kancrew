@@ -47,7 +47,7 @@
 
 ## M3 — Kanban Board, Collaboration & My Tasks
 - [x] **M3.1** Backend Columns API (CRUD, reorder, WIP Limit, `is_done_column`) — [Spec](../implemented/M3.1-board-columns-api.md)
-- [ ] **M3.2** Backend Tasks API (CRUD, filter/search, move/reorder, `moved_to_column_at`, `completed_at`, bắt buộc `blocked_reason`)
+- [x] **M3.2** Backend Tasks API (CRUD, filter/search, move/reorder, `moved_to_column_at`, `completed_at`, bắt buộc `blocked_reason`) — [Spec](../implemented/M3.2-board-tasks-api.md)
 - [ ] **M3.3** Backend Subtasks, Comments `@mention` parser, `activity_logs` & `GET /api/v1/my-tasks`
 - [ ] **M3.4** Polish FE Kanban Board: Optimistic UI + rollback, keyboard move alternative, Markdown XSS-safe, URL query filter sync, nối API thật
 
