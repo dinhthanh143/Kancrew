@@ -69,7 +69,7 @@
 ---
 
 ## M6 — Thông báo đa kênh (In-App + Email + Zalo Webhook)
-- [ ] **M6.1** Backend In-App Notifications API + FE Notification popover & danh sách
+- [x] **M6.1** Backend In-App Notifications API + FE Notification popover & danh sách — [Spec](../implemented/M6.1-in-app-notifications.md)
 - [ ] **M6.2** Email Service (`JavaMailSender` + templates: Invite, Verify, Reset Password, Overdue, Weekly Report)
 - [ ] **M6.3** Outgoing Webhook (`ZALO_BOT`, `ZALO_OA`, `N8N`, `GENERIC`) + SSRF Guard + HMAC signature + Retry + Test Webhook endpoint & UI
 

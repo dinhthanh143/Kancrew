@@ -10,6 +10,7 @@ import { ResetPasswordPage } from '../features/auth/ResetPasswordPage'
 import { GoogleCallbackPage } from '../features/auth/GoogleCallbackPage'
 import { ProfileSettingsPage } from '../features/auth/ProfileSettingsPage'
 import { InviteAcceptPage } from '../features/auth/InviteAcceptPage'
+import { NotificationsPage } from '../features/notifications/NotificationsPage'
 import { WorkspaceDashboardPage } from '../features/workspace/WorkspaceDashboardPage'
 import { MyTasksPage } from '../features/workspace/MyTasksPage'
 import { ContactsPage } from '../features/workspace/ContactsPage'
@@ -84,6 +85,14 @@ export function AppRouter() {
         element={
           <AppShell>
             <ProfileSettingsPage />
+          </AppShell>
+        }
+      />
+      <Route
+        path="/notifications"
+        element={
+          <AppShell>
+            <NotificationsPage />
           </AppShell>
         }
       />

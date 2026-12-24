@@ -18,6 +18,18 @@ import { useDispatch, useSelector } from 'react-redux'
 import type { RootState } from '../../store'
 import { logout, switchDemoUser } from '../../store/authSlice'
 import { markAllNotificationsRead, markNotificationRead } from '../../store/kancrewSlice'
+import type { AppNotification } from '../../types/kancrew'
+import {
+  fetchNotificationsApi,
+  markAllNotificationsReadApi,
+  markNotificationReadApi,
+} from '../../features/notifications/notificationApi'
+import {
+  NOTIFICATION_POLL_INTERVAL_MS,
+  formatNotificationRelativeTime,
+  getNotificationTypeLabel,
+  sanitizeNotificationLink,
+} from '../../features/notifications/notificationHelpers'
 import { Avatar, RoleBadge } from '../ui/WoodyPrimitives'
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
@@ -25,12 +37,40 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate()
   const dispatch = useDispatch()
   const user = useSelector((s: RootState) => s.auth.user)
+  const accessToken = useSelector((s: RootState) => s.auth.accessToken)
   const projects = useSelector((s: RootState) => s.kancrew.projects)
-  const notifications = useSelector((s: RootState) => s.kancrew.notifications)
+  const demoNotifications = useSelector((s: RootState) => s.kancrew.notifications)
   const globalKillSwitch = useSelector((s: RootState) => s.kancrew.globalAiKillSwitch)
+  const useLiveApi = Boolean(accessToken && accessToken !== 'draft-demo-jwt')
 
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
+  const [liveNotifs, setLiveNotifs] = useState<AppNotification[]>([])
+  const [liveUnreadCount, setLiveUnreadCount] = useState<number>(0)
+  const [notifVersion, setNotifVersion] = useState(0)
+
+  useEffect(() => {
+    if (!useLiveApi) return
+    let active = true
+    const loadFeed = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      fetchNotificationsApi({ page: 0, size: 10 })
+        .then((feed) => {
+          if (!active) return
+          setLiveNotifs(feed.notifications.content)
+          setLiveUnreadCount(feed.unreadCount)
+        })
+        .catch(() => {
+          // Keep previous snapshot cleanly on transient polling error
+        })
+    }
+    loadFeed()
+    const timer = window.setInterval(loadFeed, NOTIFICATION_POLL_INTERVAL_MS)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [useLiveApi, notifVersion])
 
   useEffect(() => {
     if (!sidebarOpen && !notifOpen) return
@@ -44,11 +84,46 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [sidebarOpen, notifOpen])
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length
+  const notifications = useLiveApi ? liveNotifs : demoNotifications
+  const unreadCount = useLiveApi
+    ? liveUnreadCount
+    : demoNotifications.filter((n) => !n.isRead).length
+
+  const handleMarkOneRead = (n: AppNotification) => {
+    const targetLink = sanitizeNotificationLink(n.link)
+    setNotifOpen(false)
+    if (useLiveApi) {
+      if (!n.isRead) {
+        setLiveNotifs((prev) =>
+          prev.map((item) => (item.id === n.id ? { ...item, isRead: true } : item)),
+        )
+        setLiveUnreadCount((c) => Math.max(0, c - 1))
+        markNotificationReadApi(n.id)
+          .then(() => setNotifVersion((v) => v + 1))
+          .catch(() => setNotifVersion((v) => v + 1))
+      }
+    } else {
+      dispatch(markNotificationRead(n.id))
+    }
+    navigate(targetLink)
+  }
+
+  const handleMarkAllRead = () => {
+    if (useLiveApi) {
+      setLiveNotifs((prev) => prev.map((item) => ({ ...item, isRead: true })))
+      setLiveUnreadCount(0)
+      markAllNotificationsReadApi()
+        .then(() => setNotifVersion((v) => v + 1))
+        .catch(() => setNotifVersion((v) => v + 1))
+    } else {
+      dispatch(markAllNotificationsRead())
+    }
+  }
 
   const navItems = [
     { to: '/workspace', label: 'Workspace', icon: FolderKanban },
     { to: '/my-tasks', label: 'My Tasks', icon: CheckSquare },
+    { to: '/notifications', label: 'Thông báo', icon: Bell },
     { to: '/contacts', label: 'Danh bạ & Crew', icon: Users },
   ]
 
@@ -136,7 +211,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="relative">
             <button
               type="button"
-              onClick={() => setNotifOpen((v) => !v)}
+              onClick={() => {
+                const next = !notifOpen
+                setNotifOpen(next)
+                if (next && useLiveApi) setNotifVersion((v) => v + 1)
+              }}
               aria-label={`Thông báo (${unreadCount} chưa đọc)`}
               aria-expanded={notifOpen}
               aria-haspopup="true"
@@ -145,8 +224,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             >
               <Bell className="w-5 h-5" aria-hidden="true" />
               {unreadCount > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-[#D97706] text-white text-[10px] font-bold flex items-center justify-center">
-                  {unreadCount}
+                <span className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-[#D97706] text-white text-[10px] font-bold flex items-center justify-center">
+                  {unreadCount > 99 ? '99+' : unreadCount}
                 </span>
               )}
             </button>
@@ -159,37 +238,64 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 sm:w-96 rounded-xl bg-[#FFFDF8] border border-[#CBB697] shadow-2xl text-[#2C1E16] z-50 overflow-hidden"
               >
                 <div className="px-4 py-2.5 bg-[#EFE6D5] border-b border-[#CBB697] flex items-center justify-between">
-                  <span className="text-sm font-bold">Thông báo</span>
-                  <button
-                    type="button"
-                    onClick={() => dispatch(markAllNotificationsRead())}
-                    className="text-xs text-[#B45309] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                    Đánh dấu đã đọc
-                  </button>
+                  <span className="text-sm font-bold">
+                    Thông báo{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                  </span>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllRead}
+                      className="text-xs text-[#B45309] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <CheckCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                      Đánh dấu đã đọc
+                    </button>
+                  )}
                 </div>
                 <div className="max-h-80 overflow-y-auto divide-y divide-[#E6DAC6]">
-                  {notifications.map((n) => (
-                    <button
-                      key={n.id}
-                      type="button"
-                      onClick={() => {
-                        dispatch(markNotificationRead(n.id))
-                        setNotifOpen(false)
-                        navigate(n.link)
-                      }}
-                      className={`w-full text-left px-4 py-3 hover:bg-[#FAF5EB] transition-colors cursor-pointer ${
-                        !n.isRead ? 'bg-[#FEF3C7]/45' : ''
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#2C1E16]">{n.title}</span>
-                        {!n.isRead && <span className="w-2 h-2 rounded-full bg-[#D97706] shrink-0" />}
-                      </div>
-                      <p className="text-xs text-[#6B5848] mt-1 line-clamp-2">{n.body}</p>
-                    </button>
-                  ))}
+                  {notifications.length === 0 ? (
+                    <div className="px-4 py-6 text-center text-xs text-[#6B5848]">
+                      Bạn chưa có thông báo mới nào.
+                    </div>
+                  ) : (
+                    notifications.slice(0, 8).map((n) => (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() => handleMarkOneRead(n)}
+                        className={`w-full text-left px-4 py-3 hover:bg-[#FAF5EB] transition-colors cursor-pointer ${
+                          !n.isRead ? 'bg-[#FEF3C7]/45' : ''
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EFE6D5] text-[#6B4F37] shrink-0">
+                              {getNotificationTypeLabel(n.type)}
+                            </span>
+                            <span className="text-xs font-semibold text-[#2C1E16] truncate">
+                              {n.title}
+                            </span>
+                          </div>
+                          {!n.isRead && <span className="w-2 h-2 rounded-full bg-[#D97706] shrink-0" />}
+                        </div>
+                        <p className="text-xs text-[#6B5848] mt-1 line-clamp-2">{n.body}</p>
+                        {n.createdAt && (
+                          <span className="block text-[10px] text-[#8C7560] mt-1">
+                            {formatNotificationRelativeTime(n.createdAt)}
+                          </span>
+                        )}
+                      </button>
+                    ))
+                  )}
+                </div>
+                <div className="px-4 py-2 bg-[#FAF5EB] border-t border-[#E6DAC6] text-center">
+                  <Link
+                    to="/notifications"
+                    onClick={() => setNotifOpen(false)}
+                    className="text-xs font-semibold text-[#B45309] hover:underline"
+                  >
+                    Xem tất cả thông báo →
+                  </Link>
                 </div>
               </div>
             )}
