@@ -34,7 +34,7 @@ import java.util.UUID;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-@EnableConfigurationProperties({JwtProperties.class, GoogleOAuthProperties.class, AuthRateLimitProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, GoogleOAuthProperties.class, AuthRateLimitProperties.class, AiProperties.class})
 public class SecurityConfig {
 
     private final JwtAuthFilter jwtAuthFilter;

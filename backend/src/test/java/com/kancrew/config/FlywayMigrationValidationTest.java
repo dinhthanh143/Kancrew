@@ -18,11 +18,11 @@ class FlywayMigrationValidationTest {
     private static final Pattern VERSIONED_FILE = Pattern.compile("^V(\\d+)__.+\\.sql$");
 
     @Test
-    void migrationFilesHaveSequentialUniqueVersionsV1ThroughV4() throws IOException {
+    void migrationFilesHaveSequentialUniqueVersionsV1ThroughV5() throws IOException {
         PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
         Resource[] resources = resolver.getResources("classpath:db/migration/V*.sql");
 
-        assertThat(resources).hasSizeGreaterThanOrEqualTo(4);
+        assertThat(resources).hasSizeGreaterThanOrEqualTo(5);
 
         List<Integer> versions = Arrays.stream(resources)
                 .map(Resource::getFilename)
@@ -35,7 +35,17 @@ class FlywayMigrationValidationTest {
                 .sorted()
                 .toList();
 
-        assertThat(versions).containsExactly(1, 2, 3, 4);
+        assertThat(versions).containsExactly(1, 2, 3, 4, 5);
+    }
+
+    @Test
+    void v5MigrationExtendsAiUsageLogsForBoardCopilot() throws IOException {
+        String sql = readMigration("classpath:db/migration/V5__ai_usage_copilot_support.sql");
+        assertThat(sql.toLowerCase())
+                .contains("alter table ai_usage_logs")
+                .contains("board_copilot")
+                .contains("idx_ai_usage_logs_user_created");
+        assertBalancedParentheses(sql);
     }
 
     @Test
