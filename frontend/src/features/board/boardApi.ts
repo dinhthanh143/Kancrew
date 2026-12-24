@@ -1,6 +1,7 @@
 import { api } from '../../lib/api'
 import type { ApiResponse, PageResponse } from '../../types/api'
 import type {
+  AiWeeklyReport,
   KanbanColumn,
   Priority,
   Project,
@@ -528,6 +529,27 @@ export async function confirmStoryBreakdownApi(
     payload,
   )
   return (res.data?.data ?? []).map(mapTaskDtoToCard)
+}
+
+export interface WeeklyReportApiDto extends AiWeeklyReport {
+  usedFallback: boolean
+  fallbackReason?: string | null
+  cooldownRemainingSeconds: number
+}
+
+export async function fetchWeeklyReportsApi(projectId: string): Promise<WeeklyReportApiDto[]> {
+  const res = await api.get<ApiResponse<WeeklyReportApiDto[]>>(
+    `/projects/${projectId}/ai/weekly-reports`,
+  )
+  return res.data?.data ?? []
+}
+
+export async function generateWeeklyReportApi(projectId: string): Promise<WeeklyReportApiDto> {
+  const res = await api.post<ApiResponse<WeeklyReportApiDto>>(
+    `/projects/${projectId}/ai/weekly-reports/generate`,
+  )
+  if (!res.data?.data) throw new Error('Failed to generate weekly report')
+  return res.data.data
 }
 
 export async function fetchMyTasksApi(params: {

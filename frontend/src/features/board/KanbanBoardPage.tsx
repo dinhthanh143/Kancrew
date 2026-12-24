@@ -643,6 +643,7 @@ export function KanbanBoardPage() {
         open={weeklyReportOpen}
         projectId={project.id}
         canRunAi={canRunAi}
+        useLiveApi={useLiveApi}
         onClose={() => setWeeklyReportOpen(false)}
       />
       <FlowMetricsModal
