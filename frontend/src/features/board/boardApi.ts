@@ -552,6 +552,75 @@ export async function generateWeeklyReportApi(projectId: string): Promise<Weekly
   return res.data.data
 }
 
+export type CopilotActionType =
+  | 'CREATE_TASK'
+  | 'MOVE_TASK'
+  | 'ASSIGN_TASK'
+  | 'FLAG_BLOCKED'
+  | 'QUERY_SUMMARY'
+
+export interface CopilotProposalDto {
+  projectId: string
+  actionType: CopilotActionType
+  summary: string
+  requiresConfirmation: boolean
+  allowedForCurrentUser: boolean
+  usedFallback: boolean
+  fallbackReason?: string | null
+  taskId?: string | null
+  taskKey?: string | null
+  title?: string | null
+  description?: string | null
+  priority: Priority
+  targetColumnId?: string | null
+  targetColumnName?: string | null
+  assigneeId?: string | null
+  assigneeUsername?: string | null
+  blockedReason?: string | null
+}
+
+export interface CopilotConfirmPayloadDto {
+  actionType: CopilotActionType
+  taskId?: string | null
+  title?: string | null
+  description?: string | null
+  priority?: Priority
+  targetColumnId?: string | null
+  assigneeId?: string | null
+  blockedReason?: string | null
+}
+
+export interface CopilotConfirmResponseDto {
+  projectId: string
+  actionType: CopilotActionType
+  message: string
+  affectedTask?: TaskDto | null
+}
+
+export async function proposeCopilotActionApi(
+  projectId: string,
+  message: string,
+): Promise<CopilotProposalDto> {
+  const res = await api.post<ApiResponse<CopilotProposalDto>>(
+    `/projects/${projectId}/ai/copilot/propose`,
+    { message },
+  )
+  if (!res.data?.data) throw new Error('Failed to propose copilot action')
+  return res.data.data
+}
+
+export async function confirmCopilotActionApi(
+  projectId: string,
+  payload: CopilotConfirmPayloadDto,
+): Promise<CopilotConfirmResponseDto> {
+  const res = await api.post<ApiResponse<CopilotConfirmResponseDto>>(
+    `/projects/${projectId}/ai/copilot/confirm`,
+    payload,
+  )
+  if (!res.data?.data) throw new Error('Failed to execute copilot action')
+  return res.data.data
+}
+
 export async function fetchMyTasksApi(params: {
   filter?: 'ALL' | 'OVERDUE' | 'BLOCKED' | 'URGENT_HIGH'
   q?: string

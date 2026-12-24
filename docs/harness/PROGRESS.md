@@ -64,7 +64,7 @@
 - [x] **M5.1** `LlmClientService`: Structured JSON Schema, timeout 25s, retry 2x, Graceful Fallback, Prompt Injection delimiter, `ai_usage_logs`, Rate Limit, Kill-Switch check — [Spec](../implemented/M5.1-llm-client-service-guardrails.md)
 - [x] **M5.2** AI 1 — Story Breakdown Backend + nối `AiBreakdownModal` (HITL Preview → bulk-insert) — [Spec](../implemented/M5.2-ai1-story-breakdown-hitl.md)
 - [x] **M5.3** AI 2 — Hybrid Weekly Report (SQL deterministic + LLM summary), Cron đầu tuần, On-demand Cooldown 15m, nối `WeeklyReportModal` — [Spec](../implemented/M5.3-ai2-hybrid-weekly-report.md)
-- [ ] **M5.4** AI 3 — Board Copilot (Chat Drawer trên `KanbanBoardPage` + BE `/ai/copilot/propose` & `/confirm` với whitelist `CREATE_TASK`, `MOVE_TASK`, `ASSIGN_TASK`, `FLAG_BLOCKED`, `QUERY_SUMMARY` + HITL Action Preview & RBAC check)
+- [x] **M5.4** AI 3 — Board Copilot (Chat Drawer trên `KanbanBoardPage` + BE `/ai/copilot/propose` & `/confirm` với whitelist `CREATE_TASK`, `MOVE_TASK`, `ASSIGN_TASK`, `FLAG_BLOCKED`, `QUERY_SUMMARY` + HITL Action Preview & RBAC check) — [Spec](../implemented/M5.4-ai3-board-copilot-hitl.md)
 
 ---
 

@@ -18,6 +18,7 @@ import {
 import {
   AlertTriangle,
   BarChart3,
+  Bot,
   CheckCircle2,
   FileSpreadsheet,
   Lock,
@@ -43,6 +44,7 @@ import { AiBreakdownModal } from './AiBreakdownModal'
 import { WeeklyReportModal } from './WeeklyReportModal'
 import { FlowMetricsModal } from './FlowMetricsModal'
 import { ImportBoardModal } from './ImportBoardModal'
+import { CopilotDrawer } from './CopilotDrawer'
 import { applyOptimisticTaskMove } from './boardOptimistic'
 import {
   createColumnApi,
@@ -296,6 +298,7 @@ export function KanbanBoardPage() {
   const [aiBreakdownOpen, setAiBreakdownOpen] = useState(false)
   const [weeklyReportOpen, setWeeklyReportOpen] = useState(false)
   const [metricsOpen, setMetricsOpen] = useState(false)
+  const [copilotOpen, setCopilotOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(searchParams.get('openImport') === '1')
   const [addTaskColId, setAddTaskColId] = useState<string | null>(null)
   const [newTaskTitle, setNewTaskTitle] = useState('')
@@ -490,6 +493,10 @@ export function KanbanBoardPage() {
             <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
             Báo cáo tuần AI
           </WoodyButton>
+          <WoodyButton size="sm" variant="secondary" onClick={() => setCopilotOpen(true)}>
+            <Bot className="w-3.5 h-3.5 text-[#D97706]" aria-hidden="true" />
+            Copilot
+          </WoodyButton>
           <WoodyButton size="sm" variant="secondary" onClick={() => setMetricsOpen(true)}>
             <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
             Flow Metrics
@@ -659,6 +666,17 @@ export function KanbanBoardPage() {
         assigneeOptions={assigneeOptions}
         onImported={() => setReloadBoardTick((n) => n + 1)}
         onClose={() => setImportOpen(false)}
+      />
+      <CopilotDrawer
+        open={copilotOpen}
+        projectId={project.id}
+        useLiveApi={useLiveApi}
+        canEdit={canEdit}
+        columns={columns}
+        tasks={allProjectTasks}
+        assigneeOptions={assigneeOptions}
+        onActionConfirmed={() => setReloadBoardTick((n) => n + 1)}
+        onClose={() => setCopilotOpen(false)}
       />
 
       {/* Quick Add Task Modal */}
