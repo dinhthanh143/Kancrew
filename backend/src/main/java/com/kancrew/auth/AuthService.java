@@ -16,6 +16,7 @@ import com.kancrew.common.exception.TooManyRequestsException;
 import com.kancrew.common.exception.UnauthorizedException;
 import com.kancrew.config.AuthRateLimitProperties;
 import com.kancrew.config.JwtProperties;
+import com.kancrew.notifications.email.EmailService;
 import com.kancrew.project.InvitationStatus;
 import com.kancrew.project.ProjectInvitation;
 import com.kancrew.project.ProjectInvitationRepository;
@@ -23,6 +24,8 @@ import com.kancrew.project.ProjectMember;
 import com.kancrew.project.ProjectMemberRepository;
 import com.kancrew.security.TokenHashUtil;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,6 +55,8 @@ public class AuthService {
     private final JwtProperties jwtProperties;
     private final AuthRateLimitProperties authRateLimitProperties;
     private final SecurityAuditService securityAuditService;
+    @Nullable
+    private final EmailService emailService;
 
     public AuthService(
             UserRepository userRepository,
@@ -66,6 +71,37 @@ public class AuthService {
             AuthRateLimitProperties authRateLimitProperties,
             SecurityAuditService securityAuditService
     ) {
+        this(
+                userRepository,
+                authValidationService,
+                refreshTokenService,
+                passwordResetTokenRepository,
+                emailVerificationTokenRepository,
+                projectInvitationRepository,
+                projectMemberRepository,
+                passwordEncoder,
+                jwtProperties,
+                authRateLimitProperties,
+                securityAuditService,
+                null
+        );
+    }
+
+    @Autowired
+    public AuthService(
+            UserRepository userRepository,
+            AuthValidationService authValidationService,
+            RefreshTokenService refreshTokenService,
+            PasswordResetTokenRepository passwordResetTokenRepository,
+            EmailVerificationTokenRepository emailVerificationTokenRepository,
+            ProjectInvitationRepository projectInvitationRepository,
+            ProjectMemberRepository projectMemberRepository,
+            PasswordEncoder passwordEncoder,
+            JwtProperties jwtProperties,
+            AuthRateLimitProperties authRateLimitProperties,
+            SecurityAuditService securityAuditService,
+            @Nullable EmailService emailService
+    ) {
         this.userRepository = userRepository;
         this.authValidationService = authValidationService;
         this.refreshTokenService = refreshTokenService;
@@ -77,6 +113,7 @@ public class AuthService {
         this.jwtProperties = jwtProperties;
         this.authRateLimitProperties = authRateLimitProperties;
         this.securityAuditService = securityAuditService;
+        this.emailService = emailService;
     }
 
     @Transactional
@@ -288,6 +325,9 @@ public class AuthService {
                 Map.of(),
                 truncate(ipAddress, 45)
         );
+        if (emailService != null) {
+            emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), rawToken);
+        }
         log.debug("Password reset token generated for userId={}", user.getId());
     }
 
@@ -357,6 +397,9 @@ public class AuthService {
         token.setTokenHash(TokenHashUtil.sha256Hex(rawVerifyToken));
         token.setExpiresAt(Instant.now().plus(EMAIL_VERIFY_TTL));
         emailVerificationTokenRepository.save(token);
+        if (emailService != null) {
+            emailService.sendVerificationEmail(user.getEmail(), user.getFullName(), rawVerifyToken);
+        }
     }
 
     private void acceptInviteIfValid(String inviteToken, User user) {

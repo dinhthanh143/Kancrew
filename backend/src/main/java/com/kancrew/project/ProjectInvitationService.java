@@ -10,6 +10,7 @@ import com.kancrew.common.exception.ForbiddenException;
 import com.kancrew.common.exception.ResourceNotFoundException;
 import com.kancrew.contacts.UserContact;
 import com.kancrew.contacts.UserContactRepository;
+import com.kancrew.notifications.email.EmailService;
 import com.kancrew.project.dto.CrewPresetInviteRequest;
 import com.kancrew.project.dto.InvitationDispatchResponse;
 import com.kancrew.project.dto.InvitationPreviewResponse;
@@ -17,6 +18,8 @@ import com.kancrew.project.dto.InviteMemberRequest;
 import com.kancrew.project.dto.ProjectInvitationSummaryResponse;
 import com.kancrew.security.ProjectAccessGuard;
 import com.kancrew.security.TokenHashUtil;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +47,8 @@ public class ProjectInvitationService {
     private final UserContactRepository userContactRepository;
     private final ProjectAccessGuard projectAccessGuard;
     private final SecurityAuditService securityAuditService;
+    @Nullable
+    private final EmailService emailService;
 
     public ProjectInvitationService(
             ProjectInvitationRepository projectInvitationRepository,
@@ -54,6 +59,29 @@ public class ProjectInvitationService {
             ProjectAccessGuard projectAccessGuard,
             SecurityAuditService securityAuditService
     ) {
+        this(
+                projectInvitationRepository,
+                projectRepository,
+                projectMemberRepository,
+                userRepository,
+                userContactRepository,
+                projectAccessGuard,
+                securityAuditService,
+                null
+        );
+    }
+
+    @Autowired
+    public ProjectInvitationService(
+            ProjectInvitationRepository projectInvitationRepository,
+            ProjectRepository projectRepository,
+            ProjectMemberRepository projectMemberRepository,
+            UserRepository userRepository,
+            UserContactRepository userContactRepository,
+            ProjectAccessGuard projectAccessGuard,
+            SecurityAuditService securityAuditService,
+            @Nullable EmailService emailService
+    ) {
         this.projectInvitationRepository = projectInvitationRepository;
         this.projectRepository = projectRepository;
         this.projectMemberRepository = projectMemberRepository;
@@ -61,6 +89,7 @@ public class ProjectInvitationService {
         this.userContactRepository = userContactRepository;
         this.projectAccessGuard = projectAccessGuard;
         this.securityAuditService = securityAuditService;
+        this.emailService = emailService;
     }
 
     @Transactional
@@ -294,6 +323,16 @@ public class ProjectInvitationService {
                 Map.of("projectId", projectId.toString(), "role", role.name()),
                 null
         );
+
+        if (emailService != null) {
+            String projectName = projectRepository.findById(projectId)
+                    .map(Project::getName)
+                    .orElse("Kancrew Project");
+            String inviterUsername = userRepository.findById(actorUserId)
+                    .map(User::getUsername)
+                    .orElse("kancrew");
+            emailService.sendProjectInviteEmail(targetEmail, projectName, inviterUsername, role, rawToken);
+        }
     }
 
     private void acceptInvitationEntity(UUID currentUserId, ProjectInvitation invite) {

@@ -67,3 +67,8 @@ export async function completeGoogleOnboarding(username: string): Promise<AuthTo
   }
   return res.data.data
 }
+
+export async function verifyEmailApi(token: string): Promise<void> {
+  const config = { _skipAuth: true } as InternalAxiosRequestConfig & { _skipAuth?: boolean }
+  await api.post<ApiResponse<void>>('/auth/verify-email', { token }, config)
+}

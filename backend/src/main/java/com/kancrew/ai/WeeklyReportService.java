@@ -8,19 +8,23 @@ import com.kancrew.ai.dto.WeeklyReportDeterministicMetrics;
 import com.kancrew.ai.dto.WeeklyReportResponse;
 import com.kancrew.auth.User;
 import com.kancrew.auth.UserRepository;
+import com.kancrew.auth.UserStatus;
 import com.kancrew.board.ActivityActorType;
 import com.kancrew.board.ActivityLogService;
 import com.kancrew.common.exception.ForbiddenException;
 import com.kancrew.common.exception.ResourceNotFoundException;
 import com.kancrew.common.exception.TooManyRequestsException;
+import com.kancrew.notifications.email.EmailService;
 import com.kancrew.project.Project;
 import com.kancrew.project.ProjectMember;
+import com.kancrew.project.ProjectMemberRepository;
 import com.kancrew.project.ProjectRepository;
 import com.kancrew.project.ProjectRole;
 import com.kancrew.project.ProjectStatus;
 import com.kancrew.security.ProjectAccessGuard;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,6 +64,10 @@ public class WeeklyReportService {
     private final ProjectAccessGuard projectAccessGuard;
     private final LlmClientService llmClientService;
     private final ObjectProvider<ActivityLogService> activityLogServiceProvider;
+    @Nullable
+    private final ProjectMemberRepository projectMemberRepository;
+    @Nullable
+    private final EmailService emailService;
     private final Clock clock;
 
     @Autowired
@@ -70,7 +78,9 @@ public class WeeklyReportService {
             UserRepository userRepository,
             ProjectAccessGuard projectAccessGuard,
             LlmClientService llmClientService,
-            ObjectProvider<ActivityLogService> activityLogServiceProvider
+            ObjectProvider<ActivityLogService> activityLogServiceProvider,
+            @Nullable ProjectMemberRepository projectMemberRepository,
+            @Nullable EmailService emailService
     ) {
         this(
                 weeklyReportRepository,
@@ -80,6 +90,8 @@ public class WeeklyReportService {
                 projectAccessGuard,
                 llmClientService,
                 activityLogServiceProvider,
+                projectMemberRepository,
+                emailService,
                 Clock.systemUTC()
         );
     }
@@ -94,6 +106,32 @@ public class WeeklyReportService {
             ObjectProvider<ActivityLogService> activityLogServiceProvider,
             Clock clock
     ) {
+        this(
+                weeklyReportRepository,
+                metricsRepository,
+                projectRepository,
+                userRepository,
+                projectAccessGuard,
+                llmClientService,
+                activityLogServiceProvider,
+                null,
+                null,
+                clock
+        );
+    }
+
+    public WeeklyReportService(
+            AiWeeklyReportRepository weeklyReportRepository,
+            WeeklyReportMetricsRepository metricsRepository,
+            ProjectRepository projectRepository,
+            UserRepository userRepository,
+            ProjectAccessGuard projectAccessGuard,
+            LlmClientService llmClientService,
+            ObjectProvider<ActivityLogService> activityLogServiceProvider,
+            @Nullable ProjectMemberRepository projectMemberRepository,
+            @Nullable EmailService emailService,
+            Clock clock
+    ) {
         this.weeklyReportRepository = weeklyReportRepository;
         this.metricsRepository = metricsRepository;
         this.projectRepository = projectRepository;
@@ -101,6 +139,8 @@ public class WeeklyReportService {
         this.projectAccessGuard = projectAccessGuard;
         this.llmClientService = llmClientService;
         this.activityLogServiceProvider = activityLogServiceProvider;
+        this.projectMemberRepository = projectMemberRepository;
+        this.emailService = emailService;
         this.clock = clock;
     }
 
@@ -222,7 +262,35 @@ public class WeeklyReportService {
             actorUsername = userRepository.findById(actorUserId).map(User::getUsername).orElse(null);
         }
         long cooldownRemaining = triggerType == WeeklyReportTriggerType.ON_DEMAND ? COOLDOWN_SECONDS : 0L;
-        return toResponse(saved, actorUsername, llmResult.usedFallback(), fallbackReason, cooldownRemaining);
+        WeeklyReportResponse response = toResponse(
+                saved, actorUsername, llmResult.usedFallback(), fallbackReason, cooldownRemaining
+        );
+        dispatchWeeklyReportEmailsIfEnabled(project, response);
+        return response;
+    }
+
+    private void dispatchWeeklyReportEmailsIfEnabled(Project project, WeeklyReportResponse report) {
+        if (!project.isEmailNotify() || emailService == null || projectMemberRepository == null) {
+            return;
+        }
+        List<ProjectMember> members = projectMemberRepository.findByProjectIdOrderByJoinedAtAsc(project.getId());
+        if (members.isEmpty()) {
+            return;
+        }
+        Set<UUID> userIds = members.stream().map(ProjectMember::getUserId).collect(Collectors.toSet());
+        List<User> recipients = userRepository.findAllById(userIds);
+        for (User recipient : recipients) {
+            if (recipient.getStatus() == UserStatus.SUSPENDED) {
+                continue;
+            }
+            emailService.sendWeeklyReportEmail(
+                    recipient.getEmail(),
+                    recipient.getFullName(),
+                    project.getName(),
+                    project.getId(),
+                    report
+            );
+        }
     }
 
     private long computeCooldownRemainingSeconds(List<AiWeeklyReport> reports) {
