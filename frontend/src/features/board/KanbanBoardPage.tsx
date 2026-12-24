@@ -630,6 +630,13 @@ export function KanbanBoardPage() {
       <AiBreakdownModal
         open={aiBreakdownOpen}
         projectId={project.id}
+        useLiveApi={useLiveApi}
+        columns={columns}
+        assigneeOptions={assigneeOptions}
+        onTasksCreated={(created) => {
+          setLiveTasks((prev) => [...(prev ?? []), ...created])
+          setReloadBoardTick((n) => n + 1)
+        }}
         onClose={() => setAiBreakdownOpen(false)}
       />
       <WeeklyReportModal

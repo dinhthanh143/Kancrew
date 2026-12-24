@@ -437,6 +437,99 @@ export async function commitBoardImportApi(
   return res.data.data
 }
 
+export interface UserStoryDto {
+  id: string
+  projectId: string
+  title: string
+  description?: string | null
+  acceptanceCriteria?: string | null
+  priority: Priority
+  createdBy: string
+  createdAt: string
+}
+
+export interface StoryBreakdownDraftDto {
+  tempId: string
+  title: string
+  description: string
+  priority: Priority
+  estimateHours: number
+  columnId: string | null
+  assigneeId?: string | null
+  suggestedAssigneeUsername?: string | null
+}
+
+export interface StoryBreakdownPreviewResponseDto {
+  projectId: string
+  storyId?: string | null
+  storyTitle: string
+  model: string
+  usedFallback: boolean
+  retried: boolean
+  fallbackReason?: string | null
+  allowManualEntry: boolean
+  drafts: StoryBreakdownDraftDto[]
+}
+
+export interface StoryBreakdownConfirmItemDto {
+  title: string
+  description?: string | null
+  priority: Priority
+  estimateHours?: number | null
+  columnId: string
+  assigneeId?: string | null
+}
+
+export async function fetchProjectStoriesApi(projectId: string): Promise<UserStoryDto[]> {
+  const res = await api.get<ApiResponse<UserStoryDto[]>>(`/projects/${projectId}/stories`)
+  return res.data?.data ?? []
+}
+
+export async function createProjectStoryApi(
+  projectId: string,
+  payload: {
+    title: string
+    description?: string | null
+    acceptanceCriteria?: string | null
+    priority?: Priority
+  },
+): Promise<UserStoryDto> {
+  const res = await api.post<ApiResponse<UserStoryDto>>(`/projects/${projectId}/stories`, payload)
+  if (!res.data?.data) throw new Error('Failed to create user story')
+  return res.data.data
+}
+
+export async function previewStoryBreakdownApi(
+  projectId: string,
+  payload: {
+    storyId?: string | null
+    customTitle?: string | null
+    customDescription?: string | null
+    customContext?: string | null
+  },
+): Promise<StoryBreakdownPreviewResponseDto> {
+  const res = await api.post<ApiResponse<StoryBreakdownPreviewResponseDto>>(
+    `/projects/${projectId}/ai/breakdown/preview`,
+    payload,
+  )
+  if (!res.data?.data) throw new Error('Failed to generate AI breakdown preview')
+  return res.data.data
+}
+
+export async function confirmStoryBreakdownApi(
+  projectId: string,
+  payload: {
+    storyId?: string | null
+    tasks: StoryBreakdownConfirmItemDto[]
+  },
+): Promise<TaskCard[]> {
+  const res = await api.post<ApiResponse<TaskDto[]>>(
+    `/projects/${projectId}/ai/breakdown/confirm`,
+    payload,
+  )
+  return (res.data?.data ?? []).map(mapTaskDtoToCard)
+}
+
 export async function fetchMyTasksApi(params: {
   filter?: 'ALL' | 'OVERDUE' | 'BLOCKED' | 'URGENT_HIGH'
   q?: string
