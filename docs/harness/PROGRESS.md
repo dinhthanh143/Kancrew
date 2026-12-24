@@ -56,7 +56,7 @@
 ## M4 — Flow Metrics & Import Kanban Board Wizard
 - [x] **M4.1** Backend SQL Flow Metrics (Throughput theo tuần, Cycle Time theo cột, WIP Aging) — [Spec](../implemented/M4.1-backend-sql-flow-metrics.md)
 - [x] **M4.2** Backend Import API (`/preview` & `/commit` trong 1 `@Transactional`): Trello `.json`, `.csv/.xlsx`, file size/MIME/formula-injection guard — [Spec](../implemented/M4.2-backend-import-trello-csv-xlsx.md)
-- [ ] **M4.3** FE: Nâng cấp `FlowMetricsModal` & `ImportBoardModal` đọc file upload thật, sửa inline lỗi trước khi commit
+- [x] **M4.3** FE: Nâng cấp `FlowMetricsModal` & `ImportBoardModal` đọc file upload thật, sửa inline lỗi trước khi commit — [Spec](../implemented/M4.3-fe-flow-metrics-import-wizard.md)
 
 ---
 

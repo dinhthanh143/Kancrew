@@ -178,6 +178,7 @@ export function KanbanBoardPage() {
   const [liveTasks, setLiveTasks] = useState<TaskCard[] | null>(null)
   const [liveMembers, setLiveMembers] = useState<ProjectMember[] | null>(null)
   const [loading, setLoading] = useState(useLiveApi)
+  const [reloadBoardTick, setReloadBoardTick] = useState(0)
 
   useEffect(() => {
     if (!useLiveApi || !projectId) return
@@ -205,7 +206,7 @@ export function KanbanBoardPage() {
     return () => {
       active = false
     }
-  }, [useLiveApi, projectId, toast])
+  }, [useLiveApi, projectId, toast, reloadBoardTick])
 
   const project = useLiveApi
     ? liveProject
@@ -493,7 +494,7 @@ export function KanbanBoardPage() {
             <BarChart3 className="w-3.5 h-3.5" aria-hidden="true" />
             Flow Metrics
           </WoodyButton>
-          {canEdit && (
+          {effectiveRole === 'OWNER' && (
             <WoodyButton size="sm" variant="secondary" onClick={() => setImportOpen(true)}>
               <Upload className="w-3.5 h-3.5" aria-hidden="true" />
               Import
@@ -637,10 +638,18 @@ export function KanbanBoardPage() {
         canRunAi={canRunAi}
         onClose={() => setWeeklyReportOpen(false)}
       />
-      <FlowMetricsModal open={metricsOpen} onClose={() => setMetricsOpen(false)} />
+      <FlowMetricsModal
+        open={metricsOpen}
+        projectId={project.id}
+        useLiveApi={useLiveApi}
+        onClose={() => setMetricsOpen(false)}
+      />
       <ImportBoardModal
         open={importOpen}
         projectId={project.id}
+        useLiveApi={useLiveApi}
+        assigneeOptions={assigneeOptions}
+        onImported={() => setReloadBoardTick((n) => n + 1)}
         onClose={() => setImportOpen(false)}
       />
 

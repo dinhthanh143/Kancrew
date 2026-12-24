@@ -234,6 +234,209 @@ export async function fetchTaskActivitiesApi(
   return res.data?.data ?? []
 }
 
+export interface FlowMetricsSummaryDto {
+  totalTasks: number
+  completedTasks: number
+  activeWipTasks: number
+  blockedTasks: number
+  overdueTasks: number
+  avgCycleTimeDays: number
+  avgWipAgeDays: number
+  bottleneckColumnName?: string | null
+}
+
+export interface WeeklyThroughputDto {
+  weekStart: string
+  week: string
+  completed: number
+  created: number
+}
+
+export interface ColumnCycleTimeDto {
+  columnId: string
+  columnName: string
+  position: number
+  wipLimit?: number | null
+  doneColumn: boolean
+  taskCount: number
+  avgDays: number
+  maxDays: number
+}
+
+export interface WipAgingBucketDto {
+  bucket: '0-3d' | '4-7d' | '>7d' | string
+  label: string
+  count: number
+  percentage: number
+}
+
+export interface AgingWipTaskDto {
+  taskId: string
+  taskKey: string
+  title: string
+  columnId: string
+  columnName: string
+  assigneeUsername?: string | null
+  priority: Priority
+  blocked: boolean
+  ageDays: number
+}
+
+export interface FlowMetricsResponseDto {
+  projectId: string
+  fromDate: string
+  toDate: string
+  summary: FlowMetricsSummaryDto
+  weeklyThroughput: WeeklyThroughputDto[]
+  columnCycleTimes: ColumnCycleTimeDto[]
+  wipAging: WipAgingBucketDto[]
+  oldestWipTasks: AgingWipTaskDto[]
+}
+
+export type ImportSourceType = 'TRELLO_JSON' | 'CSV' | 'XLSX'
+
+export interface ImportColumnMappingDto {
+  titleColumn?: string | null
+  columnColumn?: string | null
+  descriptionColumn?: string | null
+  priorityColumn?: string | null
+  dueDateColumn?: string | null
+  estimateHoursColumn?: string | null
+  assigneeColumn?: string | null
+}
+
+export interface ImportSubtaskDto {
+  title: string
+  completed: boolean
+}
+
+export interface ImportPreviewColumnDto {
+  name: string
+  existsInProject: boolean
+  doneColumn: boolean
+  taskCount: number
+}
+
+export interface ImportPreviewRowDto {
+  rowNumber: number
+  title: string
+  columnName: string
+  description?: string | null
+  priority: Priority
+  dueDate?: string | null
+  estimateHours?: number | null
+  assigneeUsername?: string | null
+  subtasks: ImportSubtaskDto[]
+  valid: boolean
+  formulaSanitized: boolean
+  warnings: string[]
+}
+
+export interface ImportPreviewResponseDto {
+  projectId: string
+  sourceType: ImportSourceType
+  fileName: string
+  fileSizeBytes: number
+  detectedHeaders: string[]
+  appliedMapping?: ImportColumnMappingDto | null
+  totalRows: number
+  validRows: number
+  warningRows: number
+  invalidRows: number
+  skippedArchivedCount: number
+  columns: ImportPreviewColumnDto[]
+  rows: ImportPreviewRowDto[]
+}
+
+export interface ImportCommitColumnInput {
+  name: string
+  wipLimit?: number | null
+  isDoneColumn?: boolean
+}
+
+export interface ImportCommitTaskInput {
+  title: string
+  columnName: string
+  description?: string | null
+  priority: Priority
+  dueDate?: string | null
+  estimateHours?: number | null
+  assigneeUsername?: string | null
+  subtasks: ImportSubtaskDto[]
+}
+
+export interface ImportCommitRequestDto {
+  sourceType?: ImportSourceType
+  columns: ImportCommitColumnInput[]
+  tasks: ImportCommitTaskInput[]
+}
+
+export interface ImportCommitResponseDto {
+  projectId: string
+  sourceType: ImportSourceType
+  columnsCreated: number
+  tasksCreated: number
+  subtasksCreated: number
+  createdTaskKeys: string[]
+}
+
+export async function fetchFlowMetricsApi(
+  projectId: string,
+  params?: { from?: string; to?: string; weeks?: number },
+): Promise<FlowMetricsResponseDto> {
+  const res = await api.get<ApiResponse<FlowMetricsResponseDto>>(`/projects/${projectId}/metrics`, {
+    params,
+  })
+  if (!res.data?.data) throw new Error('Failed to load flow metrics')
+  return res.data.data
+}
+
+export async function previewBoardImportApi(
+  projectId: string,
+  file: File,
+  options?: {
+    sourceType?: ImportSourceType
+    mapping?: ImportColumnMappingDto
+    onUploadProgress?: (percent: number) => void
+  },
+): Promise<ImportPreviewResponseDto> {
+  const formData = new FormData()
+  formData.append('file', file)
+  if (options?.sourceType) {
+    formData.append('sourceType', options.sourceType)
+  }
+  if (options?.mapping) {
+    formData.append('mappingJson', JSON.stringify(options.mapping))
+  }
+
+  const res = await api.post<ApiResponse<ImportPreviewResponseDto>>(
+    `/projects/${projectId}/import/preview`,
+    formData,
+    {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (evt) => {
+        if (!options?.onUploadProgress || !evt.total) return
+        const pct = Math.min(95, Math.round((evt.loaded / evt.total) * 100))
+        options.onUploadProgress(pct)
+      },
+    },
+  )
+  if (!res.data?.data) throw new Error('Failed to preview import file')
+  return res.data.data
+}
+
+export async function commitBoardImportApi(
+  projectId: string,
+  payload: ImportCommitRequestDto,
+): Promise<ImportCommitResponseDto> {
+  const res = await api.post<ApiResponse<ImportCommitResponseDto>>(
+    `/projects/${projectId}/import/commit`,
+    payload,
+  )
+  if (!res.data?.data) throw new Error('Failed to commit board import')
+  return res.data.data
+}
+
 export async function fetchMyTasksApi(params: {
   filter?: 'ALL' | 'OVERDUE' | 'BLOCKED' | 'URGENT_HIGH'
   q?: string
