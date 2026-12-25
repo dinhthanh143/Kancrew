@@ -71,3 +71,9 @@ kancrew:
     from-name: ${MAIL_FROM_NAME:Kancrew}
     frontend-url: ${FRONTEND_URL:http://localhost:5173}
     overdue-digest-cron: ${KANCREW_OVERDUE_DIGEST_CRON:0 30 8 * * MON-FRI}
+  webhook:
+    default-signing-secret: ${WEBHOOK_SIGNING_SECRET:dev-only-kancrew-webhook-signing-secret}
+    encryption-secret: ${WEBHOOK_SECRET_ENCRYPTION_KEY:}
+    require-https: ${WEBHOOK_REQUIRE_HTTPS:false}
+    timeout-ms: ${WEBHOOK_TIMEOUT_MS:8000}
+    max-retries: ${WEBHOOK_MAX_RETRIES:2}

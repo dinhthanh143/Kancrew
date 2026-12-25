@@ -15,6 +15,8 @@ import com.kancrew.common.exception.ForbiddenException;
 import com.kancrew.common.exception.ResourceNotFoundException;
 import com.kancrew.common.exception.TooManyRequestsException;
 import com.kancrew.notifications.email.EmailService;
+import com.kancrew.notifications.webhook.WebhookDeliveryService;
+import com.kancrew.notifications.webhook.WebhookEventType;
 import com.kancrew.project.Project;
 import com.kancrew.project.ProjectMember;
 import com.kancrew.project.ProjectMemberRepository;
@@ -68,6 +70,8 @@ public class WeeklyReportService {
     private final ProjectMemberRepository projectMemberRepository;
     @Nullable
     private final EmailService emailService;
+    @Nullable
+    private final WebhookDeliveryService webhookDeliveryService;
     private final Clock clock;
 
     @Autowired
@@ -80,7 +84,8 @@ public class WeeklyReportService {
             LlmClientService llmClientService,
             ObjectProvider<ActivityLogService> activityLogServiceProvider,
             @Nullable ProjectMemberRepository projectMemberRepository,
-            @Nullable EmailService emailService
+            @Nullable EmailService emailService,
+            @Nullable WebhookDeliveryService webhookDeliveryService
     ) {
         this(
                 weeklyReportRepository,
@@ -92,6 +97,7 @@ public class WeeklyReportService {
                 activityLogServiceProvider,
                 projectMemberRepository,
                 emailService,
+                webhookDeliveryService,
                 Clock.systemUTC()
         );
     }
@@ -116,6 +122,7 @@ public class WeeklyReportService {
                 activityLogServiceProvider,
                 null,
                 null,
+                null,
                 clock
         );
     }
@@ -132,6 +139,34 @@ public class WeeklyReportService {
             @Nullable EmailService emailService,
             Clock clock
     ) {
+        this(
+                weeklyReportRepository,
+                metricsRepository,
+                projectRepository,
+                userRepository,
+                projectAccessGuard,
+                llmClientService,
+                activityLogServiceProvider,
+                projectMemberRepository,
+                emailService,
+                null,
+                clock
+        );
+    }
+
+    public WeeklyReportService(
+            AiWeeklyReportRepository weeklyReportRepository,
+            WeeklyReportMetricsRepository metricsRepository,
+            ProjectRepository projectRepository,
+            UserRepository userRepository,
+            ProjectAccessGuard projectAccessGuard,
+            LlmClientService llmClientService,
+            ObjectProvider<ActivityLogService> activityLogServiceProvider,
+            @Nullable ProjectMemberRepository projectMemberRepository,
+            @Nullable EmailService emailService,
+            @Nullable WebhookDeliveryService webhookDeliveryService,
+            Clock clock
+    ) {
         this.weeklyReportRepository = weeklyReportRepository;
         this.metricsRepository = metricsRepository;
         this.projectRepository = projectRepository;
@@ -141,6 +176,7 @@ public class WeeklyReportService {
         this.activityLogServiceProvider = activityLogServiceProvider;
         this.projectMemberRepository = projectMemberRepository;
         this.emailService = emailService;
+        this.webhookDeliveryService = webhookDeliveryService;
         this.clock = clock;
     }
 
@@ -266,7 +302,40 @@ public class WeeklyReportService {
                 saved, actorUsername, llmResult.usedFallback(), fallbackReason, cooldownRemaining
         );
         dispatchWeeklyReportEmailsIfEnabled(project, response);
+        dispatchWeeklyReportWebhook(project, response);
         return response;
+    }
+
+    private void dispatchWeeklyReportWebhook(Project project, WeeklyReportResponse report) {
+        if (webhookDeliveryService == null) {
+            return;
+        }
+        WeeklyReportDeterministicMetrics m = report.deterministicMetrics();
+        String summary = String.format(
+                "[%s] Báo cáo tuần (%s -> %s): %d/%d hoàn thành, %d quá hạn, %d blocked.",
+                project.getName(),
+                report.periodStart(),
+                report.periodEnd(),
+                m.completedThisWeek(),
+                m.totalTasks(),
+                m.overdueCount(),
+                m.blockedCount()
+        );
+        webhookDeliveryService.dispatchEvent(
+                project.getId(),
+                project.getName(),
+                WebhookEventType.WEEKLY_REPORT_READY,
+                summary,
+                Map.of(
+                        "reportId", report.id().toString(),
+                        "periodStart", String.valueOf(report.periodStart()),
+                        "periodEnd", String.valueOf(report.periodEnd()),
+                        "completedThisWeek", m.completedThisWeek(),
+                        "totalTasks", m.totalTasks(),
+                        "overdueCount", m.overdueCount(),
+                        "blockedCount", m.blockedCount()
+                )
+        );
     }
 
     private void dispatchWeeklyReportEmailsIfEnabled(Project project, WeeklyReportResponse report) {

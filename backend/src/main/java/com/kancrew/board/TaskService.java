@@ -10,12 +10,16 @@ import com.kancrew.board.dto.UpdateTaskRequest;
 import com.kancrew.common.FieldErrorDetail;
 import com.kancrew.common.exception.BadRequestException;
 import com.kancrew.common.exception.ResourceNotFoundException;
+import com.kancrew.notifications.webhook.WebhookDeliveryService;
+import com.kancrew.notifications.webhook.WebhookEventType;
 import com.kancrew.project.Project;
 import com.kancrew.project.ProjectMemberRepository;
 import com.kancrew.project.ProjectRepository;
 import com.kancrew.security.AuthenticatedUser;
 import com.kancrew.security.ProjectAccessGuard;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -47,6 +51,8 @@ public class TaskService {
     private final UserRepository userRepository;
     private final ProjectAccessGuard projectAccessGuard;
     private final ObjectProvider<ActivityLogService> activityLogServiceProvider;
+    @Nullable
+    private final WebhookDeliveryService webhookDeliveryService;
 
     public TaskService(
             TaskRepository taskRepository,
@@ -57,6 +63,29 @@ public class TaskService {
             ProjectAccessGuard projectAccessGuard,
             ObjectProvider<ActivityLogService> activityLogServiceProvider
     ) {
+        this(
+                taskRepository,
+                boardColumnRepository,
+                projectRepository,
+                projectMemberRepository,
+                userRepository,
+                projectAccessGuard,
+                activityLogServiceProvider,
+                null
+        );
+    }
+
+    @Autowired
+    public TaskService(
+            TaskRepository taskRepository,
+            BoardColumnRepository boardColumnRepository,
+            ProjectRepository projectRepository,
+            ProjectMemberRepository projectMemberRepository,
+            UserRepository userRepository,
+            ProjectAccessGuard projectAccessGuard,
+            ObjectProvider<ActivityLogService> activityLogServiceProvider,
+            @Nullable WebhookDeliveryService webhookDeliveryService
+    ) {
         this.taskRepository = taskRepository;
         this.boardColumnRepository = boardColumnRepository;
         this.projectRepository = projectRepository;
@@ -64,6 +93,7 @@ public class TaskService {
         this.userRepository = userRepository;
         this.projectAccessGuard = projectAccessGuard;
         this.activityLogServiceProvider = activityLogServiceProvider;
+        this.webhookDeliveryService = webhookDeliveryService;
     }
 
     @Transactional(readOnly = true)
@@ -145,6 +175,9 @@ public class TaskService {
                 "TASK_CREATED",
                 Map.of("taskKey", saved.getTaskKey(), "title", saved.getTitle())
         );
+        if (blocked) {
+            dispatchBlockedWebhook(projectId, saved, blockedReason);
+        }
         Map<UUID, User> users = loadAssignees(List.of(saved));
         return TaskResponse.from(saved, resolveAssignee(users, saved));
     }
@@ -191,6 +224,7 @@ public class TaskService {
         if (!wasBlocked && nextBlocked) {
             recordActivity(projectId, saved.getId(), ActivityActorType.USER, "TASK_BLOCKED",
                     Map.of("taskKey", saved.getTaskKey(), "reason", validatedReason));
+            dispatchBlockedWebhook(projectId, saved, validatedReason);
         } else if (wasBlocked && !nextBlocked) {
             recordActivity(projectId, saved.getId(), ActivityActorType.USER, "TASK_UNBLOCKED",
                     Map.of("taskKey", saved.getTaskKey()));
@@ -200,6 +234,26 @@ public class TaskService {
         }
         Map<UUID, User> users = loadAssignees(List.of(saved));
         return TaskResponse.from(saved, resolveAssignee(users, saved));
+    }
+
+    private void dispatchBlockedWebhook(UUID projectId, Task saved, String reason) {
+        if (webhookDeliveryService == null) {
+            return;
+        }
+        String projectName = projectRepository.findById(projectId).map(Project::getName).orElse("Kancrew Project");
+        String summary = String.format("[%s] %s bị gắn cờ BLOCKED: %s", saved.getTaskKey(), saved.getTitle(), reason);
+        webhookDeliveryService.dispatchEvent(
+                projectId,
+                projectName,
+                WebhookEventType.TASK_BLOCKED,
+                summary,
+                Map.of(
+                        "taskId", saved.getId().toString(),
+                        "taskKey", saved.getTaskKey(),
+                        "title", saved.getTitle(),
+                        "blockedReason", reason
+                )
+        );
     }
 
     @Transactional

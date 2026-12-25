@@ -5,6 +5,8 @@ import com.kancrew.auth.UserRepository;
 import com.kancrew.auth.UserStatus;
 import com.kancrew.board.Task;
 import com.kancrew.board.TaskRepository;
+import com.kancrew.notifications.webhook.WebhookDeliveryService;
+import com.kancrew.notifications.webhook.WebhookEventType;
 import com.kancrew.project.Project;
 import com.kancrew.project.ProjectMember;
 import com.kancrew.project.ProjectMemberRepository;
@@ -12,6 +14,7 @@ import com.kancrew.project.ProjectRepository;
 import com.kancrew.project.ProjectRole;
 import com.kancrew.project.ProjectStatus;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.lang.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,6 +37,8 @@ public class OverdueTaskDigestService {
     private final ProjectMemberRepository projectMemberRepository;
     private final UserRepository userRepository;
     private final EmailService emailService;
+    @Nullable
+    private final WebhookDeliveryService webhookDeliveryService;
     private final Clock clock;
 
     @Autowired
@@ -42,9 +47,18 @@ public class OverdueTaskDigestService {
             TaskRepository taskRepository,
             ProjectMemberRepository projectMemberRepository,
             UserRepository userRepository,
-            EmailService emailService
+            EmailService emailService,
+            @Nullable WebhookDeliveryService webhookDeliveryService
     ) {
-        this(projectRepository, taskRepository, projectMemberRepository, userRepository, emailService, Clock.systemUTC());
+        this(
+                projectRepository,
+                taskRepository,
+                projectMemberRepository,
+                userRepository,
+                emailService,
+                webhookDeliveryService,
+                Clock.systemUTC()
+        );
     }
 
     OverdueTaskDigestService(
@@ -55,31 +69,80 @@ public class OverdueTaskDigestService {
             EmailService emailService,
             Clock clock
     ) {
+        this(
+                projectRepository,
+                taskRepository,
+                projectMemberRepository,
+                userRepository,
+                emailService,
+                null,
+                clock
+        );
+    }
+
+    OverdueTaskDigestService(
+            ProjectRepository projectRepository,
+            TaskRepository taskRepository,
+            ProjectMemberRepository projectMemberRepository,
+            UserRepository userRepository,
+            EmailService emailService,
+            @Nullable WebhookDeliveryService webhookDeliveryService,
+            Clock clock
+    ) {
         this.projectRepository = projectRepository;
         this.taskRepository = taskRepository;
         this.projectMemberRepository = projectMemberRepository;
         this.userRepository = userRepository;
         this.emailService = emailService;
+        this.webhookDeliveryService = webhookDeliveryService;
         this.clock = clock;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public int sendDailyOverdueDigests() {
         Instant now = clock.instant();
         List<Project> activeProjects = projectRepository.findByStatus(ProjectStatus.ACTIVE);
         int dispatched = 0;
 
         for (Project project : activeProjects) {
-            if (!project.isEmailNotify()) {
+            boolean emailEnabled = project.isEmailNotify();
+            boolean webhookEnabled = webhookDeliveryService != null
+                    && webhookDeliveryService.hasActiveSubscription(project.getId(), WebhookEventType.TASK_OVERDUE);
+            if (!emailEnabled && !webhookEnabled) {
                 continue;
             }
             List<Task> overdueTasks = taskRepository.findOverdueOpenTasks(project.getId(), now);
             if (overdueTasks.isEmpty()) {
                 continue;
             }
-            dispatched += dispatchProjectDigest(project, overdueTasks);
+            if (emailEnabled) {
+                dispatched += dispatchProjectDigest(project, overdueTasks);
+            }
+            if (webhookEnabled) {
+                dispatchOverdueWebhook(project, overdueTasks);
+            }
         }
         return dispatched;
+    }
+
+    private void dispatchOverdueWebhook(Project project, List<Task> overdueTasks) {
+        List<String> keys = overdueTasks.stream().map(Task::getTaskKey).limit(10).toList();
+        String summary = String.format(
+                "[%s] Cảnh báo %d công việc quá hạn: %s",
+                project.getName(),
+                overdueTasks.size(),
+                String.join(", ", keys)
+        );
+        webhookDeliveryService.dispatchEvent(
+                project.getId(),
+                project.getName(),
+                WebhookEventType.TASK_OVERDUE,
+                summary,
+                Map.of(
+                        "overdueCount", overdueTasks.size(),
+                        "taskKeys", keys
+                )
+        );
     }
 
     private int dispatchProjectDigest(Project project, List<Task> overdueTasks) {

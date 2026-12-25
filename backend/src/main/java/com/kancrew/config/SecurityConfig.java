@@ -39,7 +39,8 @@ import java.util.UUID;
     GoogleOAuthProperties.class,
     AuthRateLimitProperties.class,
     AiProperties.class,
-    EmailProperties.class
+    EmailProperties.class,
+    WebhookProperties.class
 })
 public class SecurityConfig {
 

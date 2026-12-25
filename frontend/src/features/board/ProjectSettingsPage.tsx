@@ -1,10 +1,31 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Bell, Lock, Plus, Send, ShieldCheck, Sparkles, Trash2, UserPlus, Webhook } from 'lucide-react'
+import {
+  ArrowLeft,
+  Bell,
+  Lock,
+  Mail,
+  Plus,
+  RefreshCw,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  UserPlus,
+  Webhook,
+} from 'lucide-react'
 import { useDispatch, useSelector } from 'react-redux'
 import type { RootState } from '../../store'
 import { addWebhook, updateMemberRole } from '../../store/kancrewSlice'
-import type { ProjectMember, ProjectRole, UserContact, WebhookEvent, WebhookProvider } from '../../types/kancrew'
+import type {
+  Project,
+  ProjectMember,
+  ProjectRole,
+  UserContact,
+  WebhookEvent,
+  WebhookProvider,
+} from '../../types/kancrew'
 import { Avatar, RoleBadge, WoodyButton, WoodyModal } from '../../components/ui/WoodyPrimitives'
 import { useToast } from '../../components/ui/toastContext'
 import { extractApiError } from '../../lib/apiError'
@@ -21,6 +42,24 @@ import {
   updateMemberRoleApi,
   type ProjectInvitationSummaryDto,
 } from '../workspace/workspaceApi'
+import {
+  createProjectWebhookApi,
+  deleteProjectWebhookApi,
+  fetchProjectDetailApi,
+  fetchProjectWebhooksApi,
+  fetchWebhookDeliveriesApi,
+  testProjectWebhookApi,
+  updateProjectEmailNotifyApi,
+  updateProjectWebhookApi,
+  type ProjectWebhookDto,
+  type WebhookDeliveryLogDto,
+} from './webhookApi'
+import {
+  WEBHOOK_EVENTS,
+  WEBHOOK_PROVIDERS,
+  validateCreateWebhookForm,
+  type WebhookFormErrors,
+} from './webhookValidation'
 
 export function ProjectSettingsPage() {
   const { projectId } = useParams<{ projectId: string }>()
@@ -29,24 +68,33 @@ export function ProjectSettingsPage() {
   const toast = useToast()
   const currentUser = useSelector((s: RootState) => s.auth.user)
   const accessToken = useSelector((s: RootState) => s.auth.accessToken)
-  const project = useSelector((s: RootState) => s.kancrew.projects.find((p) => p.id === projectId))
+  const storeProject = useSelector((s: RootState) =>
+    s.kancrew.projects.find((p) => p.id === projectId),
+  )
   const mockMembers = useSelector((s: RootState) =>
     s.kancrew.members.filter((m) => m.projectId === projectId),
   )
   const mockContacts = useSelector((s: RootState) => s.kancrew.contacts)
-  const webhooks = useSelector((s: RootState) =>
+  const mockWebhooks = useSelector((s: RootState) =>
     s.kancrew.webhooks.filter((w) => w.projectId === projectId),
   )
 
   const useLiveApi = Boolean(accessToken && accessToken !== 'draft-demo-jwt')
 
   const [tab, setTab] = useState<'MEMBERS' | 'WEBHOOKS' | 'AI'>('MEMBERS')
+  const [liveProject, setLiveProject] = useState<Project | null>(null)
   const [liveMembers, setLiveMembers] = useState<ProjectMember[] | null>(null)
   const [liveContacts, setLiveContacts] = useState<UserContact[] | null>(null)
   const [invitations, setInvitations] = useState<ProjectInvitationSummaryDto[]>([])
+  const [liveWebhooks, setLiveWebhooks] = useState<ProjectWebhookDto[]>([])
+  const [deliveries, setDeliveries] = useState<WebhookDeliveryLogDto[]>([])
+  const [webhooksLoaded, setWebhooksLoaded] = useState(false)
 
+  const project = useLiveApi ? (liveProject ?? storeProject) : storeProject
   const members = useLiveApi ? (liveMembers ?? []) : mockMembers
   const contacts = useLiveApi ? (liveContacts ?? []) : mockContacts
+  const webhooks: ProjectWebhookDto[] = useLiveApi ? liveWebhooks : mockWebhooks
+
   const [inviteQuery, setInviteQuery] = useState('')
   const [inviteError, setInviteError] = useState<string | null>(null)
   const [inviteRole, setInviteRole] = useState<ProjectRole>('MEMBER')
@@ -56,39 +104,78 @@ export function ProjectSettingsPage() {
   const [whName, setWhName] = useState('')
   const [whProvider, setWhProvider] = useState<WebhookProvider>('ZALO_BOT')
   const [whUrl, setWhUrl] = useState('')
-  const [testResult, setTestResult] = useState<string | null>(null)
+  const [whSecret, setWhSecret] = useState('')
+  const [whEvents, setWhEvents] = useState<WebhookEvent[]>([
+    'TASK_BLOCKED',
+    'TASK_OVERDUE',
+    'WEEKLY_REPORT_READY',
+  ])
+  const [whErrors, setWhErrors] = useState<WebhookFormErrors>({})
+  const [whSubmitting, setWhSubmitting] = useState(false)
+  const [testingWebhookId, setTestingWebhookId] = useState<string | null>(null)
+  const [confirmDeleteWebhook, setConfirmDeleteWebhook] = useState<ProjectWebhookDto | null>(null)
+  const [togglingEmail, setTogglingEmail] = useState(false)
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const isOwner = project?.myRole
+    ? project.myRole === 'OWNER'
+    : currentUser?.id && members.length > 0
+      ? members.some((m) => m.userId === currentUser.id && m.role === 'OWNER')
+      : true
 
   useEffect(() => {
     if (!projectId || !useLiveApi) return
     let active = true
     Promise.all([
+      fetchProjectDetailApi(projectId).catch(() => null),
       fetchProjectMembers(projectId),
       fetchContacts(),
       fetchProjectInvitations(projectId).catch(() => [] as ProjectInvitationSummaryDto[]),
     ])
-      .then(([memberList, contactList, invList]) => {
+      .then(([projDetail, memberList, contactList, invList]) => {
         if (!active) return
+        if (projDetail) setLiveProject(projDetail)
         setLiveMembers(memberList)
         setLiveContacts(contactList)
         setInvitations(invList)
+
+        const resolvedRole =
+          projDetail?.myRole ??
+          memberList.find((m) => m.userId === currentUser?.id)?.role
+        if (resolvedRole === 'OWNER') {
+          Promise.all([
+            fetchProjectWebhooksApi(projectId),
+            fetchWebhookDeliveriesApi(projectId),
+          ])
+            .then(([whList, logList]) => {
+              if (!active) return
+              setLiveWebhooks(whList)
+              setDeliveries(logList)
+              setWebhooksLoaded(true)
+            })
+            .catch(() => {
+              if (active) setWebhooksLoaded(true)
+            })
+        } else {
+          setWebhooksLoaded(true)
+        }
       })
       .catch((err) => {
         if (!active) return
-        toast.error('Không thể tải dữ liệu thành viên', extractApiError(err).message)
+        toast.error('Không thể tải dữ liệu cài đặt', extractApiError(err).message)
       })
     return () => {
       active = false
     }
-  }, [projectId, useLiveApi, toast])
+  }, [projectId, useLiveApi, currentUser?.id, toast])
 
-  const crewPresetNames = useMemo(() => {
-    const source = useLiveApi ? (liveContacts ?? []) : mockContacts
-    const names = new Set<string>()
-    source.forEach((c) => {
-      if (c.groupName?.trim()) names.add(c.groupName.trim())
-    })
-    return Array.from(names)
-  }, [useLiveApi, liveContacts, mockContacts])
+  const crewPresetNames = Array.from(
+    new Set(
+      (useLiveApi ? (liveContacts ?? []) : mockContacts)
+        .map((c) => c.groupName?.trim())
+        .filter((g): g is string => Boolean(g)),
+    ),
+  )
 
   if (!project) {
     return <div className="p-8 text-sm text-[#6B5848]">Không tìm thấy Project.</div>
@@ -194,21 +281,173 @@ export function ProjectSettingsPage() {
     }
   }
 
-  const handleAddWebhook = (e: React.FormEvent) => {
+  const toggleNewEvent = (evt: WebhookEvent) => {
+    setWhEvents((prev) =>
+      prev.includes(evt) ? prev.filter((item) => item !== evt) : [...prev, evt],
+    )
+    if (whErrors.events) {
+      setWhErrors((prev) => ({ ...prev, events: undefined }))
+    }
+  }
+
+  const refreshDeliveries = async () => {
+    if (!useLiveApi || !isOwner) return
+    try {
+      const rows = await fetchWebhookDeliveriesApi(project.id)
+      setDeliveries(rows)
+    } catch (err) {
+      toast.error('Không thể tải lịch sử gửi webhook', extractApiError(err).message)
+    }
+  }
+
+  const handleToggleEmailNotify = async () => {
+    if (!isOwner) return
+    const nextVal = !project.emailNotify
+    if (!useLiveApi) {
+      toast.info('Chế độ Demo', `Trạng thái email mẫu: ${nextVal ? 'Bật' : 'Tắt'}`)
+      return
+    }
+    setTogglingEmail(true)
+    try {
+      const updated = await updateProjectEmailNotifyApi(project.id, nextVal)
+      setLiveProject(updated)
+      toast.success(
+        nextVal ? 'Đã bật thông báo Email' : 'Đã tắt thông báo Email',
+        project.name,
+      )
+    } catch (err) {
+      toast.error('Không thể cập nhật cài đặt Email', extractApiError(err).message)
+    } finally {
+      setTogglingEmail(false)
+    }
+  }
+
+  const handleAddWebhook = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!whName.trim() || !whUrl.trim()) return
-    dispatch(
-      addWebhook({
-        projectId: project.id,
+    const check = validateCreateWebhookForm({
+      name: whName,
+      webhookUrl: whUrl,
+      events: whEvents,
+      signingSecret: whSecret,
+    })
+    if (!check.valid) {
+      setWhErrors(check.errors)
+      return
+    }
+    setWhErrors({})
+
+    if (!useLiveApi) {
+      dispatch(
+        addWebhook({
+          projectId: project.id,
+          name: whName.trim(),
+          provider: whProvider,
+          webhookUrl: whUrl.trim(),
+          events: whEvents,
+          isActive: true,
+        }),
+      )
+      setWhName('')
+      setWhUrl('')
+      setWhSecret('')
+      return
+    }
+
+    setWhSubmitting(true)
+    try {
+      const created = await createProjectWebhookApi(project.id, {
         name: whName.trim(),
         provider: whProvider,
         webhookUrl: whUrl.trim(),
-        events: ['TASK_BLOCKED', 'TASK_OVERDUE', 'WEEKLY_REPORT_READY'] as WebhookEvent[],
-        isActive: true,
-      }),
-    )
-    setWhName('')
-    setWhUrl('')
+        events: whEvents,
+        signingSecret: whSecret.trim() || undefined,
+        active: true,
+      })
+      setLiveWebhooks((prev) => [created, ...prev])
+      setWhName('')
+      setWhUrl('')
+      setWhSecret('')
+      toast.success('Đã thêm Outgoing Webhook', created.name)
+    } catch (err) {
+      const parsed = extractApiError(err)
+      setWhErrors({
+        name: parsed.fieldErrorMap.name,
+        webhookUrl: parsed.fieldErrorMap.webhookUrl,
+        events: parsed.fieldErrorMap.events,
+        signingSecret: parsed.fieldErrorMap.signingSecret,
+      })
+      toast.error('Không thể tạo Webhook', parsed.message)
+    } finally {
+      setWhSubmitting(false)
+    }
+  }
+
+  const handleToggleWebhookActive = async (w: ProjectWebhookDto) => {
+    if (!useLiveApi) return
+    try {
+      const updated = await updateProjectWebhookApi(project.id, w.id, { active: !w.isActive })
+      setLiveWebhooks((prev) => prev.map((item) => (item.id === w.id ? updated : item)))
+      toast.info(updated.isActive ? 'Đã kích hoạt webhook' : 'Đã tạm dừng webhook', w.name)
+    } catch (err) {
+      toast.error('Không thể cập nhật webhook', extractApiError(err).message)
+    }
+  }
+
+  const handleToggleWebhookEvent = async (w: ProjectWebhookDto, evt: WebhookEvent) => {
+    if (!useLiveApi) return
+    const exists = w.events.includes(evt)
+    const nextEvents = exists ? w.events.filter((item) => item !== evt) : [...w.events, evt]
+    if (nextEvents.length === 0) {
+      toast.warning('Cần ít nhất 1 sự kiện', 'Mỗi webhook phải đăng ký tối thiểu 1 sự kiện.')
+      return
+    }
+    try {
+      const updated = await updateProjectWebhookApi(project.id, w.id, { events: nextEvents })
+      setLiveWebhooks((prev) => prev.map((item) => (item.id === w.id ? updated : item)))
+    } catch (err) {
+      toast.error('Không thể cập nhật sự kiện webhook', extractApiError(err).message)
+    }
+  }
+
+  const handleTestWebhook = async (w: ProjectWebhookDto) => {
+    if (!useLiveApi) {
+      setTestResult({
+        ok: true,
+        text: `200 OK — Đã gửi JSON payload mẫu tới ${w.name} (${w.provider})`,
+      })
+      return
+    }
+    setTestingWebhookId(w.id)
+    try {
+      const logEntry = await testProjectWebhookApi(project.id, w.id)
+      setDeliveries((prev) => [logEntry, ...prev].slice(0, 30))
+      const ok = logEntry.status === 'SUCCESS'
+      setTestResult({
+        ok,
+        text: ok
+          ? `HTTP ${logEntry.httpStatus ?? 200} (${logEntry.latencyMs}ms, ${logEntry.attemptCount} lần thử) — Đã gửi payload HMAC thành công tới ${w.name}`
+          : `${logEntry.status}${logEntry.httpStatus ? ` (HTTP ${logEntry.httpStatus})` : ''} — ${logEntry.errorMessage ?? 'Không thể gửi payload'}`,
+      })
+    } catch (err) {
+      const parsed = extractApiError(err)
+      setTestResult({ ok: false, text: parsed.message })
+    } finally {
+      setTestingWebhookId(null)
+    }
+  }
+
+  const handleConfirmDeleteWebhook = async () => {
+    if (!confirmDeleteWebhook) return
+    const target = confirmDeleteWebhook
+    setConfirmDeleteWebhook(null)
+    if (!useLiveApi) return
+    try {
+      await deleteProjectWebhookApi(project.id, target.id)
+      setLiveWebhooks((prev) => prev.filter((item) => item.id !== target.id))
+      toast.info('Đã xóa Webhook', target.name)
+    } catch (err) {
+      toast.error('Không thể xóa Webhook', extractApiError(err).message)
+    }
   }
 
   return (
@@ -431,84 +670,364 @@ export function ProjectSettingsPage() {
 
       {tab === 'WEBHOOKS' && (
         <div className="space-y-5">
-          <div className="wood-panel rounded-xl p-5 space-y-4">
-            <h2 className="text-sm font-bold text-[#2C1E16] flex items-center gap-2">
-              <Webhook className="w-4 h-4 text-[#D97706]" aria-hidden="true" />
-              Cấu hình Outgoing Webhook (Zalo Bot / Zalo OA / n8n)
-            </h2>
+          {/* Email Notifications Preference */}
+          <div className="wood-panel rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <Mail className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <h2 className="text-sm font-bold text-[#2C1E16]">Thông báo Email dự án</h2>
+                <p className="text-xs text-[#6B5848] mt-0.5">
+                  Tự động gửi email nhắc task quá hạn và tóm tắt báo cáo tuần cho thành viên dự án.
+                </p>
+              </div>
+            </div>
+            <WoodyButton
+              type="button"
+              size="sm"
+              variant={project.emailNotify ? 'primary' : 'secondary'}
+              disabled={!isOwner || togglingEmail}
+              aria-pressed={project.emailNotify}
+              onClick={() => void handleToggleEmailNotify()}
+            >
+              {project.emailNotify ? 'Đang bật Email' : 'Đang tắt Email'}
+            </WoodyButton>
+          </div>
 
-            <div className="space-y-2.5">
-              {webhooks.map((w) => (
-                <div
-                  key={w.id}
-                  className="p-3.5 rounded-xl bg-[#FAF5EB] border border-[#E6DAC6] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-[#2C1E16]">{w.name}</span>
-                      <span className="font-mono-code text-[10px] px-1.5 py-0.5 rounded bg-[#EFE6D5] border border-[#CBB697]">
-                        {w.provider}
-                      </span>
-                    </div>
-                    <p className="text-xs font-mono-code text-[#6B5848] mt-0.5">{w.webhookUrl}</p>
-                    <p className="text-[11px] text-[#6B5848] mt-1">
-                      Sự kiện: {w.events.join(', ')}
-                    </p>
+          {!isOwner ? (
+            <div className="wood-panel rounded-xl p-5 flex items-center gap-3 text-xs text-[#6B5848]">
+              <ShieldAlert className="w-4 h-4 text-[#D97706] shrink-0" aria-hidden="true" />
+              Chỉ <strong className="text-[#2C1E16]">OWNER</strong> của dự án mới được xem và cấu hình Outgoing Webhook / Secret HMAC.
+            </div>
+          ) : (
+            <>
+              <div className="wood-panel rounded-xl p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-[#2C1E16] flex items-center gap-2">
+                    <Webhook className="w-4 h-4 text-[#D97706]" aria-hidden="true" />
+                    Cấu hình Outgoing Webhook (Zalo Bot / Zalo OA / n8n / Generic)
+                  </h2>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[#3F6212]">
+                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    SSRF Guard &amp; HMAC X-Kancrew-Signature
+                  </span>
+                </div>
+
+                {useLiveApi && !webhooksLoaded ? (
+                  <p className="text-xs text-[#6B5848]">Đang tải cấu hình webhook...</p>
+                ) : webhooks.length === 0 ? (
+                  <div className="p-4 rounded-xl bg-[#FAF5EB] border border-dashed border-[#CBB697] text-xs text-[#6B5848]">
+                    Chưa có webhook nào được cấu hình. Thêm kênh Zalo Bot, Zalo OA hoặc n8n ở form bên dưới.
                   </div>
-                  <WoodyButton
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      setTestResult(
-                        `200 OK — Đã gửi JSON payload mẫu tới ${w.name} (${w.provider})`,
-                      )
-                    }
+                ) : (
+                  <div className="space-y-3">
+                    {webhooks.map((w) => (
+                      <div
+                        key={w.id}
+                        className="p-4 rounded-xl bg-[#FAF5EB] border border-[#E6DAC6] space-y-3"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-sm text-[#2C1E16]">{w.name}</span>
+                              <span className="font-mono-code text-[10px] px-1.5 py-0.5 rounded bg-[#EFE6D5] border border-[#CBB697]">
+                                {w.provider}
+                              </span>
+                              <span
+                                className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                                  w.isActive
+                                    ? 'bg-[#ECFCCB] text-[#3F6212]'
+                                    : 'bg-[#E6DAC6] text-[#6B5848]'
+                                }`}
+                              >
+                                {w.isActive ? 'Active' : 'Paused'}
+                              </span>
+                              {w.hasCustomSecret && (
+                                <span className="text-[10px] font-mono-code px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E]">
+                                  HMAC Secret riêng
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs font-mono-code text-[#6B5848] mt-1 break-all">
+                              {w.webhookUrl}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            {useLiveApi && (
+                              <WoodyButton
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => void handleToggleWebhookActive(w)}
+                              >
+                                {w.isActive ? 'Tạm dừng' : 'Kích hoạt'}
+                              </WoodyButton>
+                            )}
+                            <WoodyButton
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              disabled={testingWebhookId === w.id}
+                              onClick={() => void handleTestWebhook(w)}
+                            >
+                              <Send className="w-3.5 h-3.5" aria-hidden="true" />
+                              {testingWebhookId === w.id ? 'Đang test...' : 'Test Webhook'}
+                            </WoodyButton>
+                            {useLiveApi && (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteWebhook(w)}
+                                aria-label={`Xóa webhook ${w.name}`}
+                                className="p-1.5 rounded-lg hover:bg-[#FEE2E2] text-[#9A8674] hover:text-[#B91C1C] cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E6DAC6]">
+                          <span className="text-[11px] font-semibold text-[#6B5848] mr-1">Sự kiện:</span>
+                          {WEBHOOK_EVENTS.map((ev) => {
+                            const active = w.events.includes(ev.value)
+                            return (
+                              <button
+                                key={ev.value}
+                                type="button"
+                                disabled={!useLiveApi}
+                                aria-pressed={active}
+                                onClick={() => void handleToggleWebhookEvent(w, ev.value)}
+                                className={`px-2 py-0.5 rounded-md text-[11px] font-mono-code border cursor-pointer disabled:cursor-default transition-colors ${
+                                  active
+                                    ? 'bg-[#3E2723] text-[#FDF8F0] border-[#2A1A17]'
+                                    : 'bg-[#FFFDF8] text-[#6B5848] border-[#CBB697] hover:bg-[#EFE6D5]'
+                                }`}
+                              >
+                                {ev.value}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {testResult && (
+                  <div
+                    role="status"
+                    className={`p-3 rounded-lg border text-xs font-mono-code ${
+                      testResult.ok
+                        ? 'bg-[#ECFCCB] border-[#84CC16] text-[#3F6212]'
+                        : 'bg-[#FEF2F2] border-[#FCA5A5] text-[#B91C1C]'
+                    }`}
                   >
-                    <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                    Test Webhook
+                    {testResult.text}
+                  </div>
+                )}
+
+                <form
+                  onSubmit={(e) => void handleAddWebhook(e)}
+                  noValidate
+                  className="space-y-3 pt-4 border-t border-[#E6DAC6]"
+                >
+                  <h3 className="text-xs font-bold text-[#2C1E16]">Thêm kênh Webhook mới</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label htmlFor="wh-name" className="sr-only">Tên kênh Webhook</label>
+                      <input
+                        id="wh-name"
+                        type="text"
+                        value={whName}
+                        onChange={(e) => {
+                          setWhName(e.target.value)
+                          if (whErrors.name) setWhErrors((prev) => ({ ...prev, name: undefined }))
+                        }}
+                        placeholder="Tên kênh (VD: Zalo PM)"
+                        aria-invalid={Boolean(whErrors.name)}
+                        className="w-full px-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-xs"
+                      />
+                      {whErrors.name && (
+                        <p role="alert" className="text-[11px] text-[#B91C1C] mt-1">{whErrors.name}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label htmlFor="wh-provider" className="sr-only">Nhà cung cấp</label>
+                      <select
+                        id="wh-provider"
+                        value={whProvider}
+                        onChange={(e) => setWhProvider(e.target.value as WebhookProvider)}
+                        className="w-full px-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-xs"
+                      >
+                        {WEBHOOK_PROVIDERS.map((p) => (
+                          <option key={p.value} value={p.value}>
+                            {p.value}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label htmlFor="wh-url" className="sr-only">Webhook URL</label>
+                      <input
+                        id="wh-url"
+                        type="url"
+                        value={whUrl}
+                        onChange={(e) => {
+                          setWhUrl(e.target.value)
+                          if (whErrors.webhookUrl) {
+                            setWhErrors((prev) => ({ ...prev, webhookUrl: undefined }))
+                          }
+                        }}
+                        placeholder="https://bot.zalo.example/webhook/..."
+                        aria-invalid={Boolean(whErrors.webhookUrl)}
+                        className="w-full px-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-xs"
+                      />
+                      {whErrors.webhookUrl && (
+                        <p role="alert" className="text-[11px] text-[#B91C1C] mt-1">
+                          {whErrors.webhookUrl}
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label htmlFor="wh-secret" className="sr-only">HMAC Signing Secret</label>
+                      <input
+                        id="wh-secret"
+                        type="password"
+                        autoComplete="new-password"
+                        value={whSecret}
+                        onChange={(e) => setWhSecret(e.target.value)}
+                        placeholder="Signing secret (tùy chọn)"
+                        className="w-full px-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-xs font-semibold text-[#6B5848]">Sự kiện kích hoạt:</span>
+                      {WEBHOOK_EVENTS.map((ev) => (
+                        <label key={ev.value} className="inline-flex items-center gap-1.5 text-xs text-[#2C1E16] cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={whEvents.includes(ev.value)}
+                            onChange={() => toggleNewEvent(ev.value)}
+                            className="accent-[#D97706]"
+                          />
+                          <span>{ev.label}</span>
+                        </label>
+                      ))}
+                      {whErrors.events && (
+                        <p role="alert" className="text-[11px] text-[#B91C1C]">{whErrors.events}</p>
+                      )}
+                    </div>
+                    <WoodyButton type="submit" variant="primary" size="sm" disabled={whSubmitting}>
+                      {whSubmitting ? 'Đang lưu...' : 'Thêm Webhook'}
+                    </WoodyButton>
+                  </div>
+                </form>
+              </div>
+
+              {/* Delivery Logs History */}
+              {useLiveApi && (
+                <div className="wood-panel rounded-xl overflow-hidden">
+                  <div className="px-5 py-3 bg-[#EFE6D5] border-b border-[#CBB697] flex items-center justify-between">
+                    <h3 className="text-sm font-bold text-[#2C1E16]">
+                      Lịch sử gửi Webhook gần đây ({deliveries.length})
+                    </h3>
+                    <WoodyButton
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void refreshDeliveries()}
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                      Làm mới
+                    </WoodyButton>
+                  </div>
+                  {deliveries.length === 0 ? (
+                    <div className="p-5 text-xs text-[#6B5848]">
+                      Chưa có lượt gửi webhook nào. Bấm &quot;Test Webhook&quot; ở trên để kiểm tra kết nối ngay.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#E6DAC6]">
+                      {deliveries.map((d) => (
+                        <div key={d.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`px-2 py-0.5 rounded font-mono-code text-[10px] font-bold ${
+                                  d.status === 'SUCCESS'
+                                    ? 'bg-[#ECFCCB] text-[#3F6212]'
+                                    : 'bg-[#FEE2E2] text-[#B91C1C]'
+                                }`}
+                              >
+                                {d.status}
+                              </span>
+                              <span className="font-mono-code font-semibold text-[#2C1E16]">
+                                {d.eventType}
+                              </span>
+                              {d.isTest && (
+                                <span className="px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] text-[10px]">
+                                  TEST
+                                </span>
+                              )}
+                              {d.httpStatus != null && (
+                                <span className="font-mono-code text-[#6B5848]">
+                                  HTTP {d.httpStatus}
+                                </span>
+                              )}
+                              <span className="font-mono-code text-[#9A8674]">
+                                {d.attemptCount}x · {d.latencyMs}ms
+                              </span>
+                            </div>
+                            {(d.errorMessage || d.responseSnippet) && (
+                              <p className="font-mono-code text-[11px] text-[#6B5848] truncate">
+                                {d.errorMessage ?? d.responseSnippet}
+                              </p>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-[#9A8674] shrink-0">
+                            {new Date(d.createdAt).toLocaleString('vi-VN')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <WoodyModal
+                open={Boolean(confirmDeleteWebhook)}
+                onClose={() => setConfirmDeleteWebhook(null)}
+                title="Xác nhận xóa Webhook"
+                subtitle={
+                  confirmDeleteWebhook
+                    ? `Bạn chắc chắn muốn xóa kênh "${confirmDeleteWebhook.name}" (${confirmDeleteWebhook.provider})?`
+                    : undefined
+                }
+              >
+                <div className="flex justify-end gap-2 pt-2">
+                  <WoodyButton
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setConfirmDeleteWebhook(null)}
+                  >
+                    Hủy
+                  </WoodyButton>
+                  <WoodyButton
+                    type="button"
+                    variant="danger"
+                    onClick={() => void handleConfirmDeleteWebhook()}
+                  >
+                    Xóa Webhook
                   </WoodyButton>
                 </div>
-              ))}
-            </div>
-
-            {testResult && (
-              <div className="p-3 rounded-lg bg-[#ECFCCB] border border-[#84CC16] text-xs font-mono-code text-[#3F6212]">
-                {testResult}
-              </div>
-            )}
-
-            <form onSubmit={handleAddWebhook} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-3 border-t border-[#E6DAC6]">
-              <input
-                type="text"
-                required
-                value={whName}
-                onChange={(e) => setWhName(e.target.value)}
-                placeholder="Tên kênh (VD: Zalo PM)"
-                className="px-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-xs"
-              />
-              <select
-                value={whProvider}
-                onChange={(e) => setWhProvider(e.target.value as WebhookProvider)}
-                className="px-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-xs"
-              >
-                <option value="ZALO_BOT">ZALO_BOT</option>
-                <option value="ZALO_OA">ZALO_OA</option>
-                <option value="N8N">N8N</option>
-                <option value="GENERIC">GENERIC</option>
-              </select>
-              <input
-                type="url"
-                required
-                value={whUrl}
-                onChange={(e) => setWhUrl(e.target.value)}
-                placeholder="https://..."
-                className="px-3 py-2 rounded-lg bg-[#FFFDF8] border border-[#CBB697] text-xs"
-              />
-              <WoodyButton type="submit" variant="primary" size="sm">
-                Thêm Webhook
-              </WoodyButton>
-            </form>
-          </div>
+              </WoodyModal>
+            </>
+          )}
         </div>
       )}
 
