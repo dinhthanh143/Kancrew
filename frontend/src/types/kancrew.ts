@@ -1,6 +1,7 @@
 export type GlobalRole = 'SYSTEM_ADMIN' | 'STANDARD_USER'
 export type ProjectRole = 'OWNER' | 'MEMBER' | 'VIEWER'
 export type UserStatus = 'ACTIVE' | 'SUSPENDED'
+export type ProjectStatus = 'ACTIVE' | 'ARCHIVED'
 export type Priority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
 export type InvitationStatus = 'PENDING' | 'ACCEPTED' | 'EXPIRED' | 'REVOKED'
 export type WebhookProvider = 'ZALO_BOT' | 'ZALO_OA' | 'N8N' | 'GENERIC'
