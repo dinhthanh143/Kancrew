@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,4 +44,7 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
             ORDER BY COUNT(DISTINCT pm1.projectId) DESC
             """)
     List<Object[]> findRecentCollaboratorCounts(@Param("userId") UUID userId);
+
+    @Query("SELECT pm.projectId, COUNT(pm) FROM ProjectMember pm WHERE pm.projectId IN :projectIds GROUP BY pm.projectId")
+    List<Object[]> countMembersByProjectIds(@Param("projectIds") Collection<UUID> projectIds);
 }

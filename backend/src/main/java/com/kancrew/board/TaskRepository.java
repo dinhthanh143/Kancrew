@@ -33,4 +33,7 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
             ORDER BY t.dueDate ASC, t.position ASC
             """)
     List<Task> findOverdueOpenTasks(@Param("projectId") UUID projectId, @Param("cutoff") Instant cutoff);
+
+    @Query("SELECT t.projectId, COUNT(t) FROM Task t WHERE t.projectId IN :projectIds GROUP BY t.projectId")
+    List<Object[]> countTasksByProjectIds(@Param("projectIds") Collection<UUID> projectIds);
 }

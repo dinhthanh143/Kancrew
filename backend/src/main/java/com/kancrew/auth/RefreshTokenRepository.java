@@ -47,4 +47,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
             @Param("now") Instant now,
             @Param("reason") String reason
     );
+
+    @Query("SELECT COUNT(DISTINCT rt.user.id) FROM RefreshToken rt WHERE rt.lastUsedAt >= :since")
+    long countDistinctActiveUsersSince(@Param("since") Instant since);
 }

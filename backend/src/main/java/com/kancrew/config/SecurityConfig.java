@@ -94,6 +94,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/google",
                                 "/api/v1/invitations/preview"
                         ).permitAll()
+                        .requestMatchers("/api/v1/admin/**").hasRole("SYSTEM_ADMIN")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
