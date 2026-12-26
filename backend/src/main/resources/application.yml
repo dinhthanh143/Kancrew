@@ -77,3 +77,33 @@ kancrew:
     require-https: ${WEBHOOK_REQUIRE_HTTPS:false}
     timeout-ms: ${WEBHOOK_TIMEOUT_MS:8000}
     max-retries: ${WEBHOOK_MAX_RETRIES:2}
+
+management:
+  endpoints:
+    web:
+      base-path: /actuator
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+      show-components: when-authorized
+      probes:
+        enabled: true
+  info:
+    env:
+      enabled: false
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+info:
+  app:
+    name: Kancrew
+    description: Team Kanban Board with AI and Agentic Features
+    java-version: 21
+
+logging:
+  structured:
+    format:
+      console: ${KANCREW_LOG_FORMAT:com.kancrew.common.logging.MaskingJsonLogFormatter}

@@ -82,6 +82,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/v1/health",
                                 "/actuator/health",
+                                "/actuator/health/**",
                                 "/api/v1/auth/check-username",
                                 "/api/v1/auth/validate-registration",
                                 "/api/v1/auth/register",
@@ -94,7 +95,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/google",
                                 "/api/v1/invitations/preview"
                         ).permitAll()
-                        .requestMatchers("/api/v1/admin/**").hasRole("SYSTEM_ADMIN")
+                        .requestMatchers("/actuator/**", "/api/v1/admin/**").hasRole("SYSTEM_ADMIN")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)

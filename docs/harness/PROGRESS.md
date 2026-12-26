@@ -78,7 +78,7 @@
 ## M7 — System Admin Console & Observability
 - [x] **M7.1** Backend `/api/v1/admin/**` (Overview KPIs, AI logs/cost/quota/Kill-Switch, User Suspend/Activate + revoke sessions, Metadata-only Project Oversight, Audit Log) — [Spec](../implemented/M7.1-admin-console-backend-api.md)
 - [x] **M7.2** Nối FE `AdminDashboardPage` với API thật + pagination, date filter, confirm dialog — [Spec](../implemented/M7.2-fe-admin-dashboard-api.md)
-- [ ] **M7.3** Spring Actuator health/metrics & structured JSON logging (mask secrets/tokens)
+- [x] **M7.3** Spring Actuator health/metrics & structured JSON logging (mask secrets/tokens) — [Spec](../implemented/M7.3-actuator-metrics-json-logging.md)
 
 ---
 
