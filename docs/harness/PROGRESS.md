@@ -83,7 +83,7 @@
 ---
 
 ## M8 — Kiểm thử toàn diện & Security Audit
-- [ ] **M8.1** Backend Unit & Integration Tests: Auth, Token Family reuse, RBAC/IDOR, Last Owner concurrency, AI JSON fallback, SSRF guard
+- [x] **M8.1** Backend Unit & Integration Tests: Auth, Token Family reuse, RBAC/IDOR, Last Owner concurrency, AI JSON fallback, SSRF guard — [Spec](../implemented/M8.1-backend-security-integration-tests.md)
 - [ ] **M8.2** Frontend Tests & E2E Playwright cho 5 roles (Guest, `VIEWER`, `MEMBER`, `OWNER`, `SYSTEM_ADMIN`)
 - [ ] **M8.3** Security & A11y Audit cuối cùng (cookies/storage, XSS, CORS, keyboard nav)
 
